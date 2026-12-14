@@ -1,0 +1,1847 @@
+<?xml version="1.0" encoding="utf-8"?>
+<model version="NetLogo 7.0.4" snapToGrid="true">
+  <code><![CDATA[;; ============================================================================
+;; HORMIGA ARGENTINA (Linepithema humile) vs COLONIAS NATIVAS
+;; Modelo basado en agentes, espacialmente explícito. Versión final (tercera entrega)
+;; Modelos y Simulación, Universidad Nacional de Colombia
+;; ----------------------------------------------------------------------------
+;; ESCALA
+;;   1 patch = 12,5 km. El mundo es un corredor costero de 1.400 km (eje x, de sur
+;;   a norte) por 500 km (eje y, de la costa hacia el interior).
+;;   1 tick = 1/30 de año (unos 12 días). Año 0 = introducción; año 100 = presente;
+;;   años 100 a 120 = horizonte de proyección en el que se aplican las intervenciones.
+;;   Cada "hormiga" es un superindividuo que representa hormigas-por-agente obreras.
+;;   Cada "colonia" es una unidad de nidificación regional (un grupo de nidos).
+;; DETERMINISMO
+;;   Toda decisión usa el generador de NetLogo con semilla fija: la misma semilla y
+;;   los mismos parámetros producen exactamente la misma trayectoria (prueba V1 de
+;;   "verificar"). La variabilidad entre semillas se mide con réplicas.
+;; USO (Command Center o botones)
+;;   setup-escenario "base" 42   prepara un escenario con una semilla
+;;   go                          avanza un tick (botón "go" continuo)
+;;   verificar                   ejecuta las pruebas de verificación
+;;   reporte-validacion          compara con los datos observados (desde el año 100)
+;;   exportar                    guarda la serie anual en resultados_hormigas.csv
+;;   Escenarios: "base" "sin-invasion" "sin-saltos" "barrera" "control-saltos"
+;;               "barrera+control" "cebos" "escasez" "integrado"
+;;   Las intervenciones empiezan en anio-intervencion (30 por defecto).
+;; FIRMAS (olor de colonia): 0 = supercolonia argentina principal,
+;;   -2 = supercolonia argentina rival, >0 = cada comunidad nativa.
+;; ============================================================================
+
+breed [colonias colonia]    ;; unidades de nidificación
+breed [hormigas hormiga]    ;; superindividuos
+
+globals [
+  ;; --- interacción con el mouse ---
+  modo clic-previo? paleta
+  ;; --- control de corrida ---
+  semilla escenario-actual visual? anio-validacion anio-fin
+  ;; --- escala ---
+  km-por-patch ticks-por-anio hormigas-por-agente largo-km ancho-km
+  ;; --- hábitat ---
+  ancho-costero-km transicion-km aptitud-min mortalidad-aridez limite-norte-km transicion-norte-km
+  ;; --- paisaje inicial ---
+  x-intro-km y-intro-km x-rival-km n-colonias-rival n-colonias-nativas
+  ;; --- biología y comportamiento ---
+  hormigas-iniciales-arg hormigas-iniciales-nat hormigas-iniciales-rival
+  costo-hormiga tasa-repro-arg tasa-repro-nat max-por-colonia max-por-colonia-arg max-hormigas
+  prop-soldados-arg prop-soldados-nat fuerza-arg fuerza-nat mult-soldado
+  mortalidad-natural mortalidad-barrera
+  vision radio-forrajeo-arg radio-forrajeo-nat radio-patrulla radio-ataque
+  umbral-brote vel-brotacion-km costo-brote dist-min-nidos
+  agresion-interna agresion-entre-nativas espera-extincion
+  n-fuentes radio-fuente comida-max regen factor-comida melaza-por-tick factor-melaza
+  ;; --- saltos de larga distancia (transporte humano) ---
+  saltos-por-colonia-anio dist-salto-km hormigas-salto pob-min-salto factor-saltos
+  ;; --- intervenciones (desde anio-intervencion) ---
+  anio-intervencion barrera-margen-km barrera-ancho-km eficacia-control-saltos
+  cebo-centro-km cebo-radio-km eficacia-cebo factor-escasez
+  ;; --- contadores acumulados ---
+  creadas nacidas bajas-argentina bajas-nativas bajas-frontera bajas-barrera bajas-aridez
+  muertes-naturales muertes-cebo huerfanas
+  saltos-intentados saltos-exitosos brotes nidos-perdidos-arg nidos-perdidos-nat
+  ;; --- contadores del año en curso ---
+  bajas-anio-arg bajas-anio-nat bajas-anio-frontera nacidas-anio-arg nacidas-anio-nat
+  ;; --- estado y resultados ---
+  fuentes registro pendientes nativas-apt-iniciales x-barrera serie-bajas-frontera
+  arg-zona-cebo-antes arg-zona-cebo-despues
+  val-anio val-extension-km val-desplazamiento val-bajas-frontera val-nidos-arg
+  huella pruebas
+]
+
+colonias-own [ especie-c firma-c comida integridad sin-hormigas pob avance-local credito-salto fundadora? en-apto? ]
+hormigas-own [ especie firma casta fuerza carga nido ]
+patches-own  [ comida-p comida-max-p dueno visita barrera? aptitud ]
+
+;; =============================================================== SETUP ===
+;; Prepara un escenario completo. Ejemplo: setup-escenario "base" 42
+to setup-escenario [esc sem]
+  clear-all
+  preparar-base sem
+  construir esc
+end
+
+;; Igual que setup-escenario, pero multiplica un parámetro por un factor
+;; (análisis de sensibilidad y calibración). Ejemplo: setup-ajustado "base" 1 "fuerza-arg" 1.25
+to setup-ajustado [esc sem param factor]
+  clear-all
+  preparar-base sem
+  if param != "ninguno" [ run (word "set " param " " param " * " factor) ]
+  construir esc
+end
+
+;; Mundo vacío con hábitat y alimento: las colonias se ponen con el mouse
+to setup
+  setup-escenario "vacio" 42
+end
+
+;; Escenario de demostración: invasión completa con la semilla 42
+to setup-demo
+  setup-escenario "base" 42
+end
+
+;; Reinicia el mundo conservando los parámetros cambiados con "set ..."
+to reiniciar
+  clear-turtles
+  clear-patches
+  clear-all-plots
+  reiniciar-contadores
+  random-seed semilla
+  construir escenario-actual
+end
+
+to preparar-base [sem]
+  clear-turtles
+  clear-patches
+  clear-drawing
+  clear-all-plots
+  cargar-parametros
+  set semilla sem
+  random-seed semilla
+  reiniciar-contadores
+end
+
+;; Valores de entrada. Entre corchetes, la referencia del documento.
+to cargar-parametros
+  set modo "argentina"
+  set clic-previo? false
+  set visual? true
+  set paleta (list blue sky cyan turquoise violet)  ;; nativas en tonos fríos; rojo y rosa quedan para la argentina
+  ;; --- escala espacio-temporal (supuestos de diseño) ---
+  set km-por-patch 12.5
+  set ticks-por-anio 30
+  set largo-km 1400              ;; norte de Baja California hasta la frontera con Oregón
+  set ancho-km 500
+  set anio-validacion 100        ;; más de 100 años de invasión registrada [1]
+  set anio-fin 120               ;; + 20 años de proyección (alcance del proyecto)
+  set hormigas-por-agente 370000 ;; CALIBRADO: 30 millones / 81,1 muertes por año en la frontera (semillas 1 a 3) [1]
+  ;; --- hábitat: la argentina depende de suelos húmedos; las nativas no ---
+  set ancho-costero-km 150       ;; franja costera plenamente apta (supuesto)
+  set transicion-km 100          ;; la aptitud cae linealmente a 0 en los 100 km siguientes
+  set aptitud-min 0.5            ;; aptitud mínima para fundar una colonia argentina
+  set mortalidad-aridez 0.06     ;; mortalidad extra por tick de la argentina donde aptitud = 0
+  set limite-norte-km 1050       ;; fin del clima mediterráneo costero (suelos fríos al norte) [10]
+  set transicion-norte-km 150    ;; la aptitud cae a 0 en los 150 km siguientes
+  ;; --- paisaje inicial (x = 0 en Ensenada, Baja California) ---
+  set x-intro-km 300             ;; introducción por el puerto de Los Ángeles (supuesto)
+  set y-intro-km 25
+  set x-rival-km 130             ;; supercolonias del sur: Lake Hodges (San Diego) y Baja California [8]
+  set n-colonias-rival 6
+  set n-colonias-nativas 45
+  ;; --- biología (valores de la segunda entrega salvo los radios, reescalados) ---
+  set hormigas-iniciales-arg 60
+  set hormigas-iniciales-nat 60
+  set hormigas-iniciales-rival 60
+  set costo-hormiga 2
+  set tasa-repro-arg 2           ;; reproducción más rápida de la argentina (poliginia)
+  set tasa-repro-nat 1
+  set max-por-colonia 150        ;; colonia nativa
+  set max-por-colonia-arg 300    ;; colonia argentina: poliginia y mayor densidad de obreras [6][7]
+  set max-hormigas 40000         ;; tope de seguridad; la prueba V5 comprueba que no se alcanza
+  set prop-soldados-arg 0.25
+  set prop-soldados-nat 0.30
+  set fuerza-arg 0.9             ;; obrera argentina más débil: gana por número [6][7]
+  set fuerza-nat 1.1
+  set mult-soldado 2.5
+  set mortalidad-natural 0.004   ;; por tick (cerca de 11 % anual)
+  set mortalidad-barrera 0.3     ;; probabilidad de morir por tick dentro de una barrera química
+  set vision 3
+  set radio-forrajeo-arg 6
+  set radio-forrajeo-nat 5
+  set radio-patrulla 8
+  set radio-ataque 6
+  set umbral-brote 100
+  set vel-brotacion-km 0.154     ;; avance local por brotación: 0,154 km/año [3]
+  set costo-brote 10
+  set dist-min-nidos 5
+  set agresion-interna 0         ;; supercolonia: sin agresión entre nidos [4][5]
+  set agresion-entre-nativas 0   ;; especies nativas distintas coexisten (reparto de nicho)
+  set espera-extincion 30
+  set n-fuentes 40
+  set radio-fuente 4
+  set comida-max 5
+  set regen 0.02
+  set factor-comida 1
+  ;; mutualismo con pulgones y cochinillas: la argentina obtiene melaza en su nido,
+  ;; proporcional a la aptitud del hábitat (Tillberg et al., 2007; sección 1 del documento)
+  set melaza-por-tick 1
+  set factor-melaza 1
+  ;; --- saltos mediados por humanos ---
+  set saltos-por-colonia-anio 0.75 ;; CALIBRADO: extensión media de 901 km en el año 100 (semillas 1 a 3) [1][2]
+  set dist-salto-km 160.58       ;; distancia media anual de salto [3]
+  set hormigas-salto 12
+  set pob-min-salto 20
+  set factor-saltos 1
+  ;; --- intervenciones ---
+  set anio-intervencion 30       ;; el frente todavía avanza (en el año 100 el hábitat ya está lleno)
+  set barrera-margen-km 50       ;; la barrera se pone 50 km delante del frente norte
+  set barrera-ancho-km 25
+  set eficacia-control-saltos 0.9
+  set cebo-centro-km 300
+  set cebo-radio-km 100
+  set eficacia-cebo 0.9
+  set factor-escasez 0.5
+end
+
+to reiniciar-contadores
+  set creadas 0
+  set nacidas 0
+  set bajas-argentina 0
+  set bajas-nativas 0
+  set bajas-frontera 0
+  set bajas-barrera 0
+  set bajas-aridez 0
+  set muertes-naturales 0
+  set muertes-cebo 0
+  set huerfanas 0
+  set saltos-intentados 0
+  set saltos-exitosos 0
+  set brotes 0
+  set nidos-perdidos-arg 0
+  set nidos-perdidos-nat 0
+  reiniciar-contadores-anuales
+  set registro []
+  set pendientes []
+  set serie-bajas-frontera []
+  set x-barrera 0
+  set arg-zona-cebo-antes 0
+  set arg-zona-cebo-despues 0
+  set val-anio 0
+  set val-extension-km 0
+  set val-desplazamiento 0
+  set val-bajas-frontera 0
+  set val-nidos-arg 0
+end
+
+to reiniciar-contadores-anuales
+  set bajas-anio-arg 0
+  set bajas-anio-nat 0
+  set bajas-anio-frontera 0
+  set nacidas-anio-arg 0
+  set nacidas-anio-nat 0
+end
+
+;; Construye el paisaje y las colonias iniciales del escenario
+to construir [esc]
+  set escenario-actual esc
+  resize-world 0 (round (largo-km / km-por-patch) - 1) 0 (round (ancho-km / km-por-patch) - 1)
+  set-patch-size 7
+  ask patches [
+    set dueno -1
+    set visita -1000000
+    set barrera? false
+    set comida-p 0
+    set comida-max-p 0
+    set aptitud aptitud-de (pxcor * km-por-patch) (pycor * km-por-patch)
+  ]
+  ask n-of (min (list n-fuentes count patches)) patches [
+    ask patches in-radius radio-fuente [
+      set comida-max-p comida-max * factor-comida
+      set comida-p comida-max-p
+    ]
+  ]
+  set fuentes patches with [comida-max-p > 0]
+  if esc != "vacio" [
+    ;; las nativas se colocan primero para que todos los escenarios con la misma
+    ;; semilla compartan el mismo paisaje (números aleatorios comunes)
+    colocar-nativas
+    if esc != "sin-invasion" [
+      crear-colonia (x-intro-km / km-por-patch) (y-intro-km / km-por-patch) "argentina" hormigas-iniciales-arg 60 0
+      foreach sitios-rival [ s -> crear-colonia (item 0 s) (item 1 s) "argentina" hormigas-iniciales-rival 60 -2 ]
+    ]
+    if esc = "sin-saltos" [ set factor-saltos 0 ]
+  ]
+  set nativas-apt-iniciales count colonias with [fundadora? and en-apto?]
+  reset-ticks
+  recolorear
+end
+
+;; Aptitud del hábitat para la argentina (0 a 1). Limitan dos gradientes:
+;; la aridez tierra adentro (distancia a la costa, y-km) y el frío al norte (x-km).
+to-report aptitud-de [x-km y-km]
+  let a-costa ifelse-value (y-km <= ancho-costero-km) [1] [max (list 0 (1 - (y-km - ancho-costero-km) / transicion-km))]
+  let a-norte ifelse-value (x-km <= limite-norte-km) [1] [max (list 0 (1 - (x-km - limite-norte-km) / transicion-norte-km))]
+  report min (list a-costa a-norte)
+end
+
+;; Nidos de las supercolonias del sur: columnas cada 5,5 patches hacia el sur
+;; desde x-rival-km, filas cada 5,5 patches desde la costa
+to-report sitios-rival
+  let paso dist-min-nidos + 0.5
+  let x0 x-rival-km / km-por-patch
+  report n-values n-colonias-rival [ i -> (list (x0 - paso * floor (i / 3)) (1 + paso * (i mod 3))) ]
+end
+
+to colocar-nativas
+  let reservados fput (list (x-intro-km / km-por-patch) (y-intro-km / km-por-patch)) sitios-rival
+  let colocadas 0
+  let intentos 0
+  while [colocadas < n-colonias-nativas and intentos < 20000] [
+    let x 1 + random-float (max-pxcor - 2)
+    let y 1 + random-float (max-pycor - 2)
+    if sitio-valido? x y and lejos-de-reservados? x y reservados [
+      crear-colonia x y "nativa" hormigas-iniciales-nat 60 -1
+      set colocadas colocadas + 1
+    ]
+    set intentos intentos + 1
+  ]
+  ask colonias with [especie-c = "nativa"] [ set fundadora? true ]
+end
+
+;; El puerto y la zona de la rival son áreas urbanas perturbadas: no hay nidos
+;; nativos al alcance de sus patrullas (radio-ataque) al inicio.
+to-report lejos-de-reservados? [x y lista]
+  report empty? filter [ s -> sqrt ((x - item 0 s) ^ 2 + (y - item 1 s) ^ 2) < dist-min-nidos + radio-ataque ] lista
+end
+
+;; ===================================================== MODOS DEL MOUSE ===
+to modo-argentina set modo "argentina" end
+to modo-nativa    set modo "nativa"    end
+to modo-barrera   set modo "barrera"   end
+to modo-comida    set modo "comida"    end
+
+to quitar-barreras
+  ask patches [ set barrera? false ]
+  recolorear
+end
+
+to interactuar
+  ifelse mouse-down? and mouse-inside? [
+    let x mouse-xcor
+    let y mouse-ycor
+    (ifelse
+      modo = "barrera" [
+        ask patch x y [ ask patches in-radius 1.5 [ set barrera? true ] ]
+      ]
+      modo = "comida" [
+        ask patch x y [
+          ask patches in-radius 3 [
+            set comida-max-p comida-max * factor-comida
+            set comida-p comida-max-p
+          ]
+        ]
+        set fuentes patches with [comida-max-p > 0]
+      ]
+      [
+        if not clic-previo? and not [barrera?] of patch x y [
+          ifelse modo = "argentina"
+            [ crear-colonia x y "argentina" hormigas-iniciales-arg 60 0 ]
+            [ crear-colonia x y "nativa" hormigas-iniciales-nat 60 -1 ]
+        ]
+      ])
+    set clic-previo? true
+  ] [
+    set clic-previo? false
+  ]
+end
+
+;; ============================================================ COLONIAS ===
+;; f = firma. Argentina: 0 principal, -2 rival. Nativas: -1 = firma nueva.
+to crear-colonia [x y esp n0 c0 f]
+  create-colonias 1 [
+    setxy x y
+    set especie-c esp
+    ifelse esp = "nativa"
+      [ set firma-c ifelse-value (f = -1) [who + 1] [f] ]
+      [ set firma-c ifelse-value (f = -1) [0] [f] ]
+    set comida c0
+    set integridad 100
+    set sin-hormigas 0
+    set pob 0
+    set avance-local 0
+    set credito-salto 0
+    set fundadora? false
+    set en-apto? ([aptitud] of patch-here >= aptitud-min)
+    set shape "house"
+    set size 3
+    set color color-firma firma-c
+    let psold ifelse-value (esp = "argentina") [prop-soldados-arg] [prop-soldados-nat]
+    hatch-hormigas n0 [ iniciar-hormiga myself psold ]
+  ]
+end
+
+to iniciar-hormiga [c psold]
+  set nido c
+  set especie [especie-c] of c
+  set firma [firma-c] of c
+  set carga 0
+  ifelse random-float 1 < psold [ set casta "soldado" ] [ set casta "obrera" ]
+  let base ifelse-value (especie = "argentina") [fuerza-arg] [fuerza-nat]
+  set fuerza base * (ifelse-value (casta = "soldado") [mult-soldado] [1])
+  set shape "bug"
+  set size 1.2
+  set color color-firma firma
+  set heading random 360
+  set creadas creadas + 1
+  ask c [ set pob pob + 1 ]
+end
+
+to-report tope-colonia   ;; reporter de colonia
+  report ifelse-value (especie-c = "argentina") [max-por-colonia-arg] [max-por-colonia]
+end
+
+to-report color-firma [f]
+  if f = 0 [ report red ]
+  if f = -2 [ report pink ]
+  report item (f mod length paleta) paleta
+end
+
+to reproducir
+  ask colonias [
+    if especie-c = "argentina" [
+      set comida comida + melaza-por-tick * factor-melaza * [aptitud] of patch-here
+    ]
+    let tasa ifelse-value (especie-c = "argentina") [tasa-repro-arg] [tasa-repro-nat]
+    let libre max-hormigas - count hormigas
+    let n min (list tasa (floor (comida / costo-hormiga)) (tope-colonia - pob) libre)
+    if n > 0 [
+      set comida comida - n * costo-hormiga
+      set nacidas nacidas + n
+      ifelse especie-c = "argentina"
+        [ set nacidas-anio-arg nacidas-anio-arg + n ]
+        [ set nacidas-anio-nat nacidas-anio-nat + n ]
+      let psold ifelse-value (especie-c = "argentina") [prop-soldados-arg] [prop-soldados-nat]
+      hatch-hormigas n [ iniciar-hormiga myself psold ]
+    ]
+    ifelse pob = 0 [ set sin-hormigas sin-hormigas + 1 ] [ set sin-hormigas 0 ]
+  ]
+end
+
+;; Brotación local: la colonia avanza vel-brotacion-km por año; cuando el avance
+;; acumulado alcanza la distancia entre nidos, funda una colonia hija.
+to brotar
+  ask colonias with [pob >= umbral-brote] [
+    set avance-local avance-local + vel-brotacion-km / ticks-por-anio
+    let d dist-min-nidos + 0.5
+    if avance-local >= d * km-por-patch and comida >= costo-brote [
+      let dir random-float 360
+      let nx xcor + d * sin dir
+      let ny ycor + d * cos dir
+      let ok? ifelse-value (especie-c = "argentina") [sitio-valido-arg? nx ny] [sitio-valido? nx ny]
+      if ok? [
+        set comida comida - costo-brote
+        set avance-local 0
+        set pendientes lput (list nx ny especie-c 10 20 firma-c "brote") pendientes
+      ]
+    ]
+  ]
+end
+
+;; Saltos de larga distancia (transporte humano): solo la supercolonia principal.
+;; Cada colonia acumula una fracción fija de salto por tick (calendario fijo);
+;; la distancia sigue una exponencial con media dist-salto-km [3].
+;; El transporte humano sigue el corredor urbano costero: el salto avanza la
+;; distancia d hacia el norte o el sur, y el destino cae en la franja apta.
+to saltos-largos
+  if saltos-por-colonia-anio * factor-saltos <= 0 [ stop ]
+  let y-apto (ancho-costero-km + transicion-km * (1 - aptitud-min)) / km-por-patch
+  ask colonias with [firma-c = 0 and pob >= pob-min-salto] [
+    set credito-salto credito-salto + saltos-por-colonia-anio * factor-saltos / ticks-por-anio
+    if credito-salto >= 1 [
+      set credito-salto credito-salto - 1
+      set saltos-intentados saltos-intentados + 1
+      let d (random-exponential dist-salto-km) / km-por-patch
+      let nx xcor + ifelse-value (random 2 = 0) [d] [0 - d]
+      let ny 1 + random-float (y-apto - 1)
+      if sitio-valido-arg? nx ny [
+        set pendientes lput (list nx ny "argentina" hormigas-salto 30 0 "salto") pendientes
+      ]
+    ]
+  ]
+end
+
+;; Crea (desde el observer) las colonias que brotaron o saltaron en este tick
+to crear-pendientes
+  foreach pendientes [ p ->
+    let x item 0 p
+    let y item 1 p
+    let ok? ifelse-value (item 2 p = "argentina") [sitio-valido-arg? x y] [sitio-valido? x y]
+    if ok? [
+      crear-colonia x y (item 2 p) (item 3 p) (item 4 p) (item 5 p)
+      ifelse item 6 p = "salto" [ set saltos-exitosos saltos-exitosos + 1 ] [ set brotes brotes + 1 ]
+    ]
+  ]
+  set pendientes []
+end
+
+;; Un sitio es válido si está dentro del mundo, fuera de barreras, no encima de otro
+;; nido (2 patches) y a más de dist-min-nidos de las colonias de su misma especie.
+;; A escala regional (12,5 km por patch) nativas y argentinas comparten paisaje:
+;; la exclusión entre especies ocurre por combate, no por una regla de distancia.
+to-report sitio-libre? [x y esp]
+  if not dentro-mundo? x y [ report false ]
+  if [barrera?] of patch x y [ report false ]
+  if any? colonias with [distancexy x y < 2] [ report false ]
+  report not any? colonias with [especie-c = esp and distancexy x y < dist-min-nidos]
+end
+
+to-report sitio-valido? [x y]
+  report sitio-libre? x y "nativa"
+end
+
+to-report sitio-valido-arg? [x y]
+  if not sitio-libre? x y "argentina" [ report false ]
+  report [aptitud] of patch x y >= aptitud-min
+end
+
+to-report dentro-mundo? [x y]
+  report x >= min-pxcor + 1 and x <= max-pxcor - 1 and y >= min-pycor + 1 and y <= max-pycor - 1
+end
+
+;; Los nidos atacados por más enemigos que defensores pierden integridad
+to atacar-nidos
+  ask colonias [
+    let f firma-c
+    let esp especie-c
+    let atac hormigas in-radius 2.5 with [firma != f and (especie = "argentina" or esp = "argentina" or random-float 1 < agresion-entre-nativas)]
+    ifelse any? atac [
+      let def count hormigas in-radius 3 with [firma = f]
+      let na count atac
+      if na > def [
+        set integridad integridad - (na - def)
+        set comida max (list 0 (comida - na * 0.5))
+      ]
+    ] [
+      if integridad < 100 [ set integridad integridad + 1 ]
+    ]
+  ]
+  ask colonias with [integridad <= 0] [ perder-nido ]
+end
+
+to extinguir
+  ask colonias with [sin-hormigas >= espera-extincion] [ perder-nido ]
+end
+
+to perder-nido
+  ifelse especie-c = "argentina"
+    [ set nidos-perdidos-arg nidos-perdidos-arg + 1 ]
+    [ set nidos-perdidos-nat nidos-perdidos-nat + 1 ]
+  die
+end
+
+;; ============================================================ HORMIGAS ===
+to mover
+  if not is-turtle? nido [
+    set huerfanas huerfanas + 1
+    die
+  ]
+  ifelse casta = "soldado"
+    [ patrullar ]
+    [ ifelse carga > 0 [ regresar ] [ buscar ] ]
+  ask patch-here [
+    set dueno [firma] of myself
+    set visita ticks
+  ]
+  if [barrera?] of patch-here and random-float 1 < mortalidad-barrera [
+    set bajas-barrera bajas-barrera + 1
+    retirar
+  ]
+end
+
+to buscar
+  ifelse [comida-p] of patch-here >= 1 [
+    ask patch-here [ set comida-p comida-p - 1 ]
+    set carga 1
+    face nido
+  ] [
+    let fuentes-cerca patches in-radius vision with [comida-p >= 1]
+    ifelse any? fuentes-cerca
+      [ face min-one-of fuentes-cerca [distance myself] ]
+      [ rt random 50 lt random 50 ]
+    let rmax ifelse-value (especie = "argentina") [radio-forrajeo-arg] [radio-forrajeo-nat]
+    if distance nido > rmax [ face nido ]
+    avanzar
+  ]
+end
+
+to regresar
+  face nido
+  avanzar
+  if distance nido < 1.5 [
+    ask nido [ set comida comida + 1 ]
+    set carga 0
+  ]
+end
+
+to patrullar
+  let yo self
+  let rivales hormigas in-radius vision with [hostil? yo self]
+  ifelse any? rivales [
+    face min-one-of rivales [distance yo]
+  ] [
+    let f firma
+    let esp especie
+    let nidos colonias in-radius radio-ataque with [firma-c != f and (esp = "argentina" or especie-c = "argentina")]
+    ifelse any? nidos
+      [ face min-one-of nidos [distance yo] ]
+      [ rt random 60 lt random 60 ]
+  ]
+  if distance nido > radio-patrulla [ face nido ]
+  avanzar
+end
+
+to avanzar
+  let nx xcor + sin heading
+  let ny ycor + cos heading
+  ifelse dentro-mundo? nx ny [ fd 1 ] [ rt 90 + random 90 ]
+end
+
+;; Dos hormigas se enfrentan si pertenecen a colonias hostiles
+to-report hostil? [a b]
+  ifelse [firma] of a = [firma] of b [
+    report ([especie] of a = "argentina") and ([nido] of a != [nido] of b) and (random-float 1 < agresion-interna)
+  ] [
+    ifelse [especie] of a = "nativa" and [especie] of b = "nativa"
+      [ report random-float 1 < agresion-entre-nativas ]
+      [ report true ]
+  ]
+end
+
+to combatir
+  ask hormigas [
+    let yo self
+    let rivales other hormigas in-radius 1 with [hostil? yo self]
+    if any? rivales [
+      let r one-of rivales
+      let frontera? (especie = "argentina" and [especie] of r = "argentina")
+      ifelse random-float 1 < fuerza / (fuerza + [fuerza] of r)
+        [ ask r [ caer-en-combate frontera? ] ]
+        [ caer-en-combate frontera? ]
+    ]
+  ]
+end
+
+;; frontera? = combate entre dos supercolonias argentinas
+to caer-en-combate [frontera?]
+  (ifelse
+    frontera? [
+      set bajas-frontera bajas-frontera + 1
+      set bajas-anio-frontera bajas-anio-frontera + 1
+    ]
+    especie = "argentina" [
+      set bajas-argentina bajas-argentina + 1
+      set bajas-anio-arg bajas-anio-arg + 1
+    ]
+    [
+      set bajas-nativas bajas-nativas + 1
+      set bajas-anio-nat bajas-anio-nat + 1
+    ])
+  retirar
+end
+
+;; Toda muerte pasa por aquí para mantener la población de la colonia al día
+to retirar
+  if is-turtle? nido [ ask nido [ set pob pob - 1 ] ]
+  die
+end
+
+to mortalidad
+  ask hormigas [
+    ifelse random-float 1 < mortalidad-natural [
+      set muertes-naturales muertes-naturales + 1
+      retirar
+    ] [
+      if especie = "argentina" [
+        let a [aptitud] of patch-here
+        if a < 1 and random-float 1 < mortalidad-aridez * (1 - a) [
+          set bajas-aridez bajas-aridez + 1
+          retirar
+        ]
+      ]
+    ]
+  ]
+end
+
+to regenerar-comida
+  ask fuentes with [comida-p < comida-max-p] [
+    set comida-p min (list comida-max-p (comida-p + regen * factor-comida))
+  ]
+end
+
+;; ======================================================== INTERVENCIONES ===
+;; Las intervenciones empiezan en anio-intervencion (30 por defecto: el frente
+;; todavía avanza). "integrado" combina barrera, control de saltos y escasez.
+to eventos-anuales
+  let a anio
+  if a = anio-intervencion [ aplicar-intervencion ]
+  if escenario-actual = "cebos" and a >= anio-intervencion [ aplicar-cebos ]
+end
+
+to aplicar-intervencion
+  ;; línea de referencia: 50 km delante del frente norte (se calcula en todos los
+  ;; escenarios para comparar cuántas colonias la cruzan)
+  let ns colonias with [firma-c = 0]
+  if any? ns [ set x-barrera max [xcor] of ns + barrera-margen-km / km-por-patch ]
+  if member? escenario-actual ["barrera" "barrera+control" "integrado"] [ crear-cordon ]
+  if member? escenario-actual ["control-saltos" "barrera+control" "integrado"] [ set factor-saltos 1 - eficacia-control-saltos ]
+  if member? escenario-actual ["escasez" "integrado"] [ aplicar-escasez ]
+end
+
+;; Cordón químico que atraviesa todo el corredor delante del frente norte
+to crear-cordon
+  if x-barrera <= 0 [ stop ]
+  let x2 x-barrera + barrera-ancho-km / km-por-patch
+  ask patches with [pxcor >= x-barrera and pxcor <= x2] [ set barrera? true ]
+end
+
+;; Escasez de alimento para la argentina: control biológico de pulgones y cochinillas
+;; que reduce la melaza disponible (factor-escasez = fracción que queda)
+to aplicar-escasez
+  set factor-melaza factor-escasez
+end
+
+;; Cebos tóxicos anuales en una zona urbana de 200 km alrededor de cebo-centro-km
+to aplicar-cebos
+  let objetivo hormigas with [especie = "argentina" and en-zona-cebo?]
+  set arg-zona-cebo-antes count objetivo
+  ask objetivo [
+    if random-float 1 < eficacia-cebo [
+      set muertes-cebo muertes-cebo + 1
+      retirar
+    ]
+  ]
+  set arg-zona-cebo-despues count hormigas with [especie = "argentina" and en-zona-cebo?]
+end
+
+to-report en-zona-cebo?
+  report abs (xcor * km-por-patch - cebo-centro-km) <= cebo-radio-km
+end
+
+;; ================================================================== GO ===
+to go
+  if ticks >= anio-fin * ticks-por-anio [ stop ]
+  if visual? [ interactuar ]
+  if ticks mod ticks-por-anio = 0 [ eventos-anuales ]
+  reproducir
+  ask hormigas [ mover ]
+  combatir
+  atacar-nidos
+  mortalidad
+  brotar
+  saltos-largos
+  crear-pendientes
+  extinguir
+  regenerar-comida
+  tick
+  if visual? [ recolorear ]
+  if ticks mod ticks-por-anio = 0 [ registrar-anio ]
+end
+
+;; ============================================================ RESULTADOS ===
+to-report anio report floor (ticks / ticks-por-anio) end
+to-report pob-argentina report count hormigas with [firma = 0] end
+to-report pob-rival     report count hormigas with [firma = -2] end
+to-report pob-nativa    report count hormigas with [especie = "nativa"] end
+to-report nidos-argentina report count colonias with [firma-c = 0] end
+to-report nidos-rival     report count colonias with [firma-c = -2] end
+to-report nidos-nativa    report count colonias with [especie-c = "nativa"] end
+to-report terr-argentina report 100 * count patches with [dueno = 0] / count patches end
+to-report terr-nativa    report 100 * count patches with [dueno > 0] / count patches end
+to-report bajas-totales report bajas-argentina + bajas-nativas + bajas-frontera end
+to-report muertes-totales
+  report bajas-totales + bajas-barrera + bajas-aridez + muertes-naturales + muertes-cebo + huerfanas
+end
+
+;; Distancia a lo largo de la costa entre los nidos extremos de la supercolonia
+to-report extension-km
+  let ns colonias with [firma-c = 0]
+  if count ns < 2 [ report 0 ]
+  report (max [xcor] of ns - min [xcor] of ns) * km-por-patch
+end
+
+to-report frente-norte-km
+  let ns colonias with [firma-c = 0]
+  if not any? ns [ report 0 ]
+  report max [xcor] of ns * km-por-patch
+end
+
+;; Territorio patrullado por la supercolonia durante el último año
+to-report area-argentina-km2
+  report count patches with [dueno = 0 and visita >= ticks - ticks-por-anio] * km-por-patch * km-por-patch
+end
+
+;; Porcentaje del hábitat apto ocupado por la supercolonia
+to-report ocupacion-apto
+  let apto patches with [aptitud >= aptitud-min]
+  report 100 * count apto with [dueno = 0 and visita >= ticks - ticks-por-anio] / count apto
+end
+
+;; Porcentaje de las colonias nativas fundadoras del hábitat apto que ya desaparecieron
+to-report desplazamiento-nativas
+  if nativas-apt-iniciales = 0 [ report 0 ]
+  report 100 * (1 - count colonias with [fundadora? and en-apto?] / nativas-apt-iniciales)
+end
+
+to-report arg-en-zona-cebo
+  report count hormigas with [especie = "argentina" and en-zona-cebo?]
+end
+
+;; Hormigas nativas en el hábitat apto para la argentina (se compara con "sin-invasion")
+to-report pob-nativa-apto
+  report count hormigas with [especie = "nativa" and [aptitud] of patch-here >= aptitud-min]
+end
+
+to-report nidos-al-norte-barrera
+  if x-barrera <= 0 [ report 0 ]
+  report count colonias with [firma-c = 0 and xcor > x-barrera + barrera-ancho-km / km-por-patch]
+end
+
+to-report bajas-frontera-millones
+  report bajas-anio-frontera * hormigas-por-agente / 1000000
+end
+
+;; Bajas en la frontera entre supercolonias durante el último año completo (millones)
+to-report bajas-ultimo-anio-millones
+  if empty? serie-bajas-frontera [ report 0 ]
+  report last serie-bajas-frontera * hormigas-por-agente / 1000000
+end
+
+to registrar-anio
+  let a anio
+  set registro lput (list a pob-argentina pob-rival pob-nativa nidos-argentina nidos-rival nidos-nativa
+    precision extension-km 1 precision frente-norte-km 1 precision area-argentina-km2 0
+    precision ocupacion-apto 2 precision desplazamiento-nativas 2
+    bajas-anio-arg bajas-anio-nat bajas-anio-frontera precision bajas-frontera-millones 3
+    nacidas-anio-arg nacidas-anio-nat saltos-intentados saltos-exitosos
+    arg-en-zona-cebo nidos-al-norte-barrera pob-nativa-apto) registro
+  set serie-bajas-frontera lput bajas-anio-frontera serie-bajas-frontera
+  if a = anio-validacion [ tomar-validacion ]
+  if visual? and a mod 10 = 0 [
+    print (word "año " a " | hormigas A/R/N: " pob-argentina "/" pob-rival "/" pob-nativa
+      " | colonias A/R/N: " nidos-argentina "/" nidos-rival "/" nidos-nativa
+      " | extensión: " precision extension-km 0 " km | nativas eliminadas: " precision desplazamiento-nativas 1 " %")
+  ]
+  reiniciar-contadores-anuales
+end
+
+;; Indicadores del año 100, comparables con los datos observados
+to tomar-validacion
+  set val-anio anio
+  set val-extension-km extension-km
+  set val-desplazamiento desplazamiento-nativas
+  set val-nidos-arg nidos-argentina
+  let ultimos sublist serie-bajas-frontera (max (list 0 (length serie-bajas-frontera - 10))) (length serie-bajas-frontera)
+  set val-bajas-frontera mean ultimos
+end
+
+to-report error-pct [sim obs]
+  report 100 * abs (sim - obs) / obs
+end
+
+to reporte-validacion
+  if val-anio = 0 [
+    print "La validación se calcula al llegar al año 100. Corre el modelo hasta entonces."
+    stop
+  ]
+  let bajas-m val-bajas-frontera * hormigas-por-agente / 1000000
+  print "================ VALIDACIÓN (año 100) ================"
+  print (word "Extensión de la supercolonia: " precision val-extension-km 0 " km | observado: ~900 km [1][2] | error: " precision (error-pct val-extension-km 900) 1 " % (meta < 15 %)")
+  print (word "Colonias nativas eliminadas en hábitat apto: " precision val-desplazamiento 1 " % | observado: ~90 % [2] | error: " precision (error-pct val-desplazamiento 90) 1 " %")
+  print (word "Bajas anuales en la frontera entre supercolonias: " precision bajas-m 1 " millones | observado: ~30 millones [1] (parámetro calibrado)")
+end
+
+;; Guarda la serie anual en un CSV (carpeta del modelo)
+to exportar-serie [archivo]
+  if file-exists? archivo [ file-delete archivo ]
+  file-open archivo
+  file-print "escenario,semilla,anio,hormigas_arg,hormigas_rival,hormigas_nat,nidos_arg,nidos_rival,nidos_nat,extension_km,frente_norte_km,area_arg_km2,ocupacion_apto_pct,desplazamiento_nat_pct,bajas_arg,bajas_nat,bajas_frontera,bajas_frontera_millones,nacidas_arg,nacidas_nat,saltos_intentados,saltos_exitosos,arg_zona_cebo,nidos_norte_barrera,pob_nativa_apto"
+  foreach registro [ r ->
+    file-print (word escenario-actual "," semilla "," reduce [ [x y] -> (word x "," y) ] r)
+  ]
+  file-close
+end
+
+to exportar
+  exportar-serie "resultados_hormigas.csv"
+  print "Exportado a resultados_hormigas.csv"
+end
+
+;; ========================================================== VERIFICACIÓN ===
+;; Pruebas automáticas: cada una arma un caso controlado y comprueba una regla.
+to verificar
+  set pruebas []
+  ;; V1-V2: reproducibilidad
+  correr-huella "base" 11 150
+  let h1 huella
+  correr-huella "base" 11 150
+  let h2 huella
+  correr-huella "base" 12 150
+  let h3 huella
+  anotar "V1" "Determinismo: la misma semilla reproduce exactamente la trayectoria" (h1 = h2) (word h1)
+  anotar "V2" "Una semilla distinta produce otra trayectoria" (h1 != h3) (word h3)
+  ;; V3-V5: contabilidad sobre una corrida base
+  correr-huella "base" 11 600
+  anotar "V3" "Conservación: vivas = creadas - muertas por todas las causas" (count hormigas = creadas - muertes-totales) (word count hormigas " = " creadas " - " muertes-totales)
+  anotar "V4" "La población registrada de cada colonia coincide con sus hormigas" (all? colonias [pob = count hormigas with [nido = myself]]) (word count colonias " colonias revisadas")
+  anotar "V5" "Límites: pob <= máximo por colonia, comida >= 0 y tope global no alcanzado" (all? colonias [pob <= tope-colonia and comida >= 0] and count hormigas < max-hormigas) (word "pob máx = " max [pob] of colonias)
+  ;; V6: supercolonia sin conflicto interno
+  preparar-prueba 21
+  crear-colonia 20 5 "argentina" 40 60 0
+  crear-colonia 26 5 "argentina" 40 60 0
+  crear-colonia 23 10 "argentina" 40 60 0
+  repeat 300 [ go ]
+  anotar "V6" "Colonias de la misma supercolonia no combaten" (bajas-totales = 0) (word "bajas = " bajas-totales)
+  ;; V7: supercolonias distintas sí combaten
+  preparar-prueba 22
+  crear-colonia 20 5 "argentina" 60 60 0
+  crear-colonia 27 5 "argentina" 60 60 -2
+  repeat 300 [ go ]
+  anotar "V7" "Supercolonias distintas combaten (bajas en la frontera > 0)" (bajas-frontera > 0) (word "bajas frontera = " bajas-frontera)
+  ;; V8: argentina contra nativa
+  preparar-prueba 23
+  crear-colonia 20 5 "argentina" 60 60 0
+  crear-colonia 27 5 "nativa" 60 60 -1
+  repeat 300 [ go ]
+  anotar "V8" "Argentina y nativa combaten (bajas de ambas > 0)" (bajas-argentina > 0 and bajas-nativas > 0) (word "bajas A/N = " bajas-argentina "/" bajas-nativas)
+  ;; V9: sin alimento no hay reproducción
+  preparar-base 24
+  set visual? false
+  set largo-km 500
+  set ancho-km 400
+  set n-fuentes 0
+  set melaza-por-tick 0
+  construir "vacio"
+  set factor-saltos 0
+  crear-colonia 20 5 "argentina" 30 0 0
+  crear-colonia 30 12 "nativa" 30 0 -1
+  repeat 300 [ go ]
+  anotar "V9" "Sin alimento no nace ninguna hormiga" (nacidas = 0) (word "nacidas = " nacidas)
+  ;; V10: la argentina no sobrevive en hábitat árido; la nativa sí
+  preparar-prueba 25
+  crear-colonia 20 27 "argentina" 40 60 0
+  crear-colonia 32 27 "nativa" 40 60 -1
+  repeat 600 [ go ]
+  anotar "V10" "Hábitat árido: la colonia argentina se extingue y la nativa persiste" ((not any? colonias with [especie-c = "argentina"]) and any? colonias with [especie-c = "nativa"]) (word "colonias A/N = " count colonias with [especie-c = "argentina"] "/" count colonias with [especie-c = "nativa"])
+  ;; V11: barrera perfecta
+  preparar-prueba 26
+  set mortalidad-barrera 1
+  ask patches with [distancexy 20 12 >= 3 and distancexy 20 12 <= 6.5] [ set barrera? true ]
+  crear-colonia 20 12 "argentina" 60 60 0
+  let fuera 0
+  repeat 300 [
+    go
+    set fuera max (list fuera count hormigas with [distancexy 20 12 > 6.5])
+  ]
+  anotar "V11" "Una barrera con mortalidad 1 no deja salir ninguna hormiga" (fuera = 0) (word "máximo fuera = " fuera ", bajas barrera = " bajas-barrera)
+  ;; V12: sin saltos y con brotación de 0,154 km/año no aparecen colonias nuevas
+  preparar-base 27
+  set visual? false
+  construir "sin-saltos"
+  repeat 10 * ticks-por-anio [ go ]
+  anotar "V12" "Sin saltos, en 10 años la supercolonia no funda colonias nuevas" (saltos-intentados = 0 and brotes = 0 and nidos-argentina <= 1) (word "colonias argentinas = " nidos-argentina)
+  ;; V13: conversión de unidades
+  preparar-prueba 28
+  crear-colonia 4 5 "argentina" 5 0 0
+  crear-colonia 36 5 "argentina" 5 0 0
+  anotar "V13" "Escala: dos nidos a 32 patches se reportan a 400 km" (extension-km = 400) (word "extensión = " extension-km " km")
+  ;; V14: los saltos solo fundan colonias en hábitat apto
+  preparar-base 29
+  set visual? false
+  construir "base"
+  repeat 30 * ticks-por-anio [ go ]
+  anotar "V14" "Toda colonia argentina fundada por salto está en hábitat apto" (saltos-exitosos > 0 and all? colonias with [especie-c = "argentina"] [en-apto?]) (word "saltos exitosos = " saltos-exitosos)
+  imprimir-pruebas
+end
+
+to preparar-prueba [sem]
+  preparar-base sem
+  set visual? false
+  set largo-km 500
+  set ancho-km 400
+  construir "vacio"
+  set factor-saltos 0
+end
+
+to correr-huella [esc sem n]
+  preparar-base sem
+  set visual? false
+  construir esc
+  repeat n [ go ]
+  set huella (list ticks count hormigas count colonias bajas-totales saltos-exitosos precision (sum [xcor + ycor] of hormigas) 4)
+end
+
+to anotar [id descripcion ok? detalle]
+  set pruebas lput (list id descripcion ok? detalle) pruebas
+end
+
+to imprimir-pruebas
+  print "================ VERIFICACIÓN ================"
+  foreach pruebas [ p ->
+    print (word item 0 p " [" ifelse-value item 2 p ["PASA"] ["FALLA"] "] " item 1 p " (" item 3 p ")")
+  ]
+  print (word "Pruebas superadas: " length filter [ p -> item 2 p ] pruebas " de " length pruebas)
+  if file-exists? "verificacion.csv" [ file-delete "verificacion.csv" ]
+  file-open "verificacion.csv"
+  file-print "prueba;descripcion;resultado;detalle"
+  foreach pruebas [ p -> file-print (word item 0 p ";" item 1 p ";" ifelse-value item 2 p ["PASA"] ["FALLA"] ";" item 3 p) ]
+  file-close
+  print "Vuelve a preparar un escenario (setup) antes de seguir simulando."
+end
+
+;; ============================================================== VISUAL ===
+to recolorear
+  ask patches [
+    (ifelse
+      barrera? [ set pcolor gray ]
+      comida-p >= 3 [ set pcolor lime - 1 ]
+      dueno = -1 or visita < ticks - ticks-por-anio [ set pcolor ifelse-value (aptitud >= aptitud-min) [black] [brown - 4] ]
+      [ set pcolor (color-firma dueno) - 3 ])
+  ]
+end
+]]></code>
+  <widgets>
+    <view x="450" wrappingAllowedX="false" y="10" frameRate="30.0" minPycor="0" height="284" showTickCounter="true" patchSize="7.0" fontSize="10" wrappingAllowedY="false" width="788" tickCounterLabel="ticks (1 año = 30)" maxPycor="39" updateMode="1" maxPxcor="111" minPxcor="0"></view>
+    <chooser x="10" y="10" height="60" variable="escenario-gui" current="0" width="210" display="escenario-gui"><choice type="string" value="base"></choice><choice type="string" value="sin-invasion"></choice><choice type="string" value="sin-saltos"></choice><choice type="string" value="barrera"></choice><choice type="string" value="control-saltos"></choice><choice type="string" value="barrera+control"></choice><choice type="string" value="cebos"></choice><choice type="string" value="escasez"></choice><choice type="string" value="integrado"></choice></chooser>
+    <input x="10" multiline="false" y="75" height="60" variable="semilla-gui" type="number" width="100">42</input>
+    <slider x="115" step="1" y="75" max="110" width="105" display="anio-intervencion-gui" height="50" min="0" direction="Horizontal" default="30" variable="anio-intervencion-gui" units="año"></slider>
+    <chooser x="10" y="140" height="60" variable="param-sens" current="0" width="210" display="param-sens"><choice type="string" value="ninguno"></choice><choice type="string" value="saltos-por-colonia-anio"></choice><choice type="string" value="dist-salto-km"></choice><choice type="string" value="hormigas-salto"></choice><choice type="string" value="fuerza-arg"></choice><choice type="string" value="tasa-repro-arg"></choice><choice type="string" value="melaza-por-tick"></choice><choice type="string" value="max-por-colonia-arg"></choice><choice type="string" value="mortalidad-natural"></choice><choice type="string" value="ancho-costero-km"></choice><choice type="string" value="limite-norte-km"></choice><choice type="string" value="hormigas-por-agente"></choice></chooser>
+    <slider x="10" step="0.05" y="205" max="1.5" width="210" display="factor-sens" height="50" min="0.5" direction="Horizontal" default="1" variable="factor-sens" units="x"></slider>
+    <button x="10" y="260" height="40" disableUntilTicks="false" forever="false" kind="Observer" width="100" display="setup">setup-ajustado escenario-gui semilla-gui param-sens factor-sens
+set anio-intervencion anio-intervencion-gui</button>
+    <button x="115" y="260" height="40" disableUntilTicks="true" forever="true" kind="Observer" width="105" display="go">go</button>
+    <button x="10" y="305" height="40" disableUntilTicks="false" forever="false" kind="Observer" width="100" display="1 año">repeat ticks-por-anio [ go ]</button>
+    <button x="115" y="305" height="40" disableUntilTicks="false" forever="false" kind="Observer" width="105" display="10 años">repeat 10 * ticks-por-anio [ go ]</button>
+    <button x="10" y="350" height="40" disableUntilTicks="false" forever="false" kind="Observer" width="100" display="verificar">verificar</button>
+    <button x="115" y="350" height="40" disableUntilTicks="false" forever="false" kind="Observer" width="105" display="validación">reporte-validacion</button>
+    <button x="10" y="395" height="40" disableUntilTicks="false" forever="false" kind="Observer" width="100" display="exportar">exportar</button>
+    <button x="115" y="395" height="40" disableUntilTicks="false" forever="false" kind="Observer" width="105" display="mundo vacío">setup</button>
+    <note x="10" y="442" backgroundDark="0" fontSize="11" width="210" markdown="false" height="20" textColorDark="-1" textColorLight="-16777216" backgroundLight="0">Mouse (con go activo):</note>
+    <button x="10" y="465" height="35" disableUntilTicks="false" forever="false" kind="Observer" width="100" display="+ argentina">modo-argentina</button>
+    <button x="115" y="465" height="35" disableUntilTicks="false" forever="false" kind="Observer" width="105" display="+ nativa">modo-nativa</button>
+    <button x="10" y="505" height="35" disableUntilTicks="false" forever="false" kind="Observer" width="100" display="+ barrera">modo-barrera</button>
+    <button x="115" y="505" height="35" disableUntilTicks="false" forever="false" kind="Observer" width="105" display="+ comida">modo-comida</button>
+    <button x="10" y="545" height="35" disableUntilTicks="false" forever="false" kind="Observer" width="210" display="quitar barreras">quitar-barreras</button>
+    <monitor x="230" precision="0" y="10" height="60" fontSize="11" width="100" display="año"><![CDATA[anio]]></monitor>
+    <monitor x="335" precision="0" y="10" height="60" fontSize="11" width="105" display="escenario"><![CDATA[escenario-actual]]></monitor>
+    <monitor x="230" precision="0" y="75" height="60" fontSize="11" width="100" display="extensión (km)"><![CDATA[extension-km]]></monitor>
+    <monitor x="335" precision="0" y="75" height="60" fontSize="11" width="105" display="frente norte (km)"><![CDATA[frente-norte-km]]></monitor>
+    <monitor x="230" precision="0" y="140" height="60" fontSize="11" width="210" display="colonias A / rival / nativas"><![CDATA[(word nidos-argentina " / " nidos-rival " / " nidos-nativa)]]></monitor>
+    <monitor x="230" precision="0" y="205" height="60" fontSize="11" width="210" display="hormigas A / rival / nativas"><![CDATA[(word pob-argentina " / " pob-rival " / " pob-nativa)]]></monitor>
+    <monitor x="230" precision="1" y="270" height="60" fontSize="11" width="210" display="colonias nativas eliminadas en hábitat apto (%)"><![CDATA[desplazamiento-nativas]]></monitor>
+    <monitor x="230" precision="1" y="335" height="60" fontSize="11" width="210" display="bajas en la frontera, último año (millones)"><![CDATA[bajas-ultimo-anio-millones]]></monitor>
+    <monitor x="230" precision="0" y="400" height="60" fontSize="11" width="210" display="saltos exitosos / intentados"><![CDATA[(word saltos-exitosos " / " saltos-intentados)]]></monitor>
+    <note x="230" y="465" backgroundDark="0" fontSize="11" width="210" markdown="false" height="115" textColorDark="-1" textColorLight="-16777216" backgroundLight="0">Mapa: costa abajo, sur a la izquierda.
+1 patch = 12,5 km; 1 año = 30 ticks.
+Rojo: supercolonia principal.
+Rosa: supercolonias del sur.
+Otros colores: nativas.
+Café oscuro: hábitat no apto.
+Gris: barrera. Verde: alimento.</note>
+    <plot x="450" autoPlotX="true" yMax="1000.0" autoPlotY="true" yAxis="km" y="305" xMin="0.0" height="200" legend="true" xMax="120.0" yMin="0.0" width="390" xAxis="año" display="Extensión de la supercolonia"><setup></setup><update></update><pen interval="1.0" mode="0" display="simulada" color="-2674135" legend="true"><setup></setup><update><![CDATA[if ticks mod ticks-por-anio = 0 [ plotxy anio extension-km ]]]></update></pen><pen interval="1.0" mode="0" display="observada 900 km" color="-7500403" legend="true"><setup></setup><update><![CDATA[if ticks mod ticks-por-anio = 0 [ plotxy anio 900 ]]]></update></pen></plot>
+    <plot x="845" autoPlotX="true" yMax="3000.0" autoPlotY="true" yAxis="agentes" y="305" xMin="0.0" height="200" legend="true" xMax="120.0" yMin="0.0" width="390" xAxis="año" display="Hormigas (agentes)"><setup></setup><update></update><pen interval="1.0" mode="0" display="argentina" color="-2674135" legend="true"><setup></setup><update><![CDATA[if ticks mod ticks-por-anio = 0 [ plotxy anio pob-argentina ]]]></update></pen><pen interval="1.0" mode="0" display="rival" color="-2064490" legend="true"><setup></setup><update><![CDATA[if ticks mod ticks-por-anio = 0 [ plotxy anio pob-rival ]]]></update></pen><pen interval="1.0" mode="0" display="nativas" color="-13345367" legend="true"><setup></setup><update><![CDATA[if ticks mod ticks-por-anio = 0 [ plotxy anio pob-nativa ]]]></update></pen></plot>
+    <plot x="450" autoPlotX="true" yMax="50.0" autoPlotY="true" yAxis="colonias" y="510" xMin="0.0" height="200" legend="true" xMax="120.0" yMin="0.0" width="390" xAxis="año" display="Colonias"><setup></setup><update></update><pen interval="1.0" mode="0" display="argentina" color="-2674135" legend="true"><setup></setup><update><![CDATA[if ticks mod ticks-por-anio = 0 [ plotxy anio nidos-argentina ]]]></update></pen><pen interval="1.0" mode="0" display="rival" color="-2064490" legend="true"><setup></setup><update><![CDATA[if ticks mod ticks-por-anio = 0 [ plotxy anio nidos-rival ]]]></update></pen><pen interval="1.0" mode="0" display="nativas" color="-13345367" legend="true"><setup></setup><update><![CDATA[if ticks mod ticks-por-anio = 0 [ plotxy anio nidos-nativa ]]]></update></pen></plot>
+    <plot x="845" autoPlotX="true" yMax="100.0" autoPlotY="true" yAxis="%" y="510" xMin="0.0" height="200" legend="true" xMax="120.0" yMin="0.0" width="390" xAxis="año" display="Nativas eliminadas en hábitat apto"><setup></setup><update></update><pen interval="1.0" mode="0" display="simulado" color="-13345367" legend="true"><setup></setup><update><![CDATA[if ticks mod ticks-por-anio = 0 [ plotxy anio desplazamiento-nativas ]]]></update></pen><pen interval="1.0" mode="0" display="observado 90 %" color="-7500403" legend="true"><setup></setup><update><![CDATA[if ticks mod ticks-por-anio = 0 [ plotxy anio 90 ]]]></update></pen></plot>
+  </widgets>
+  <info><![CDATA[## ¿QUÉ ES?
+
+Modelo basado en agentes de la invasión de la hormiga argentina (*Linepithema humile*) en la costa de California. Representa la supercolonia invasora, las supercolonias rivales del sur (Lake Hodges, San Diego y Baja California) y las comunidades de hormigas nativas. Sirve para responder tres preguntas: qué factores determinan la expansión, si se puede detener y cuál es su límite.
+
+## ESCALA
+
+- 1 patch = 12,5 km. El mundo es un corredor de 1.400 km (eje x, de sur a norte; x = 0 en Ensenada) por 500 km (eje y, de la costa hacia el interior).
+- 1 tick = 1/30 de año. Año 0 = introducción por el puerto de Los Ángeles (x = 300 km). Año 100 = presente. Años 100 a 120 = proyección.
+- Cada hormiga es un superindividuo que representa `hormigas-por-agente` obreras (370.000, calibrado).
+- Cada colonia es una unidad regional de nidificación.
+
+## CÓMO FUNCIONA
+
+En cada tick:
+
+1. **Reproducción.** Cada colonia convierte alimento en hormigas (2 por tick la argentina y 1 la nativa) hasta su tope (300 y 150). La argentina recibe además melaza de los insectos que cuida, en proporción a la aptitud del hábitat.
+2. **Movimiento.** Las obreras buscan alimento y lo llevan al nido. Los soldados patrullan y atacan a las hormigas y nidos enemigos cercanos.
+3. **Reconocimiento y combate.** Dos hormigas combaten si tienen firmas químicas distintas. La supercolonia argentina comparte una sola firma, así que sus colonias no se atacan. Las nativas no se atacan entre sí (reparto de nicho). Gana el combate quien tenga más fuerza relativa.
+4. **Ataque a nidos.** Un nido rodeado por más enemigos que defensores pierde integridad y, al llegar a 0, desaparece.
+5. **Hábitat.** La argentina solo funda colonias donde la aptitud es al menos 0,5: hasta unos 200 km de la costa y al sur de unos 1.125 km (límite climático). Fuera de eso sufre una mortalidad extra.
+6. **Dispersión.** Brotación local a 0,154 km/año y saltos mediados por humanos a lo largo del corredor costero, con distancia exponencial de media 160,58 km (Suarez et al., 2001). Los saltos siguen un calendario fijo por colonia (0,75 saltos por colonia y año, calibrado).
+
+## CÓMO USARLO
+
+1. Elige `escenario-gui` y `semilla-gui` y oprime **setup**. Luego **go** (o **1 año** / **10 años**).
+2. `anio-intervencion-gui` fija el año en que empieza la intervención (30 por defecto).
+3. `param-sens` y `factor-sens` multiplican un parámetro (análisis de sensibilidad). Con "ninguno" y 1 se usa el modelo base.
+4. **verificar** corre las 14 pruebas automáticas y escribe `verificacion.csv`. Después hay que volver a oprimir setup.
+5. **validación** compara los resultados del año 100 con los datos observados.
+6. **exportar** guarda la serie anual en `resultados_hormigas.csv`.
+7. Con go activo, el mouse agrega colonias, barreras o alimento según el modo elegido.
+
+Escenarios:
+
+- **base**: invasión sin intervención.
+- **sin-invasion**: control sin hormiga argentina.
+- **sin-saltos**: solo brotación local.
+- **barrera**: cordón químico de 25 km a 50 km del frente norte.
+- **control-saltos**: 90 % menos saltos (cuarentena de viveros y del transporte de plantas y tierra).
+- **barrera+control**: las dos medidas anteriores.
+- **cebos**: cebos tóxicos anuales que eliminan el 90 % de las argentinas en 200 km alrededor del puerto.
+- **escasez**: 50 % menos melaza (control biológico de pulgones y cochinillas).
+- **integrado**: barrera, control de saltos y escasez.
+
+## DETERMINISMO
+
+Todas las decisiones usan el generador de números de NetLogo con semilla fija. La misma semilla y los mismos parámetros reproducen exactamente la misma trayectoria (prueba V1). Los resultados se reportan como media de 10 semillas (101 a 110), distintas de las usadas para calibrar (1 a 3).
+
+## BEHAVIORSPACE
+
+- **escenarios**: 9 escenarios × 10 semillas, 120 años.
+- **ventana-de-oportunidad**: escenario integrado aplicado en los años 10 a 70 × 10 semillas.
+- **sensibilidad**: 10 parámetros × (−25 %, +25 %) × 5 semillas, 100 años.
+- **calibracion-saltos**: 4 valores del ritmo de saltos × 3 semillas.
+
+## REFERENCIAS
+
+- [1] Nibber, A. (2019). The Sun Never Sets on the Ant Empire. SQ Online.
+- [2] Van Wilgenburg, E., Torres, C. W. y Tsutsui, N. D. (2010). Evolutionary Applications, 3(2), 136-143.
+- [3] Suarez, A. V., Holway, D. A. y Case, T. J. (2001). PNAS, 98(3), 1095-1100.
+- [4] Tsutsui, N. D. et al. (2000). PNAS, 97(11), 5948-5953.
+- [5] Holway, D. A. et al. (1998). Science, 282(5390), 949-952.
+- [6] Human, K. G. y Gordon, D. M. (1996). Oecologia, 105(3), 405-412.
+- [7] Holway, D. A. (1999). Ecology, 80(1), 238-251.
+- [8] Thomas, M. L. et al. (2006). Molecular Ecology, 15(14), 4303-4315.
+- [9] Silverman, J. y Brightwell, R. J. (2008). Annual Review of Entomology, 53, 231-252.
+- [10] Brightwell, R. J. et al. (2010). Environmental Entomology, 39(5), 1659-1665.
+- Tillberg, C. V. et al. (2007). PNAS, 104(52), 20856-20861.
+
+Modelos y Simulación, Universidad Nacional de Colombia, 2026.
+]]></info>
+  <turtleShapes>
+    <shape name="default" rotatable="true" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="150" y="5"></point>
+        <point x="40" y="250"></point>
+        <point x="150" y="205"></point>
+        <point x="260" y="250"></point>
+      </polygon>
+    </shape>
+    <shape name="airplane" rotatable="true" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="150" y="0"></point>
+        <point x="135" y="15"></point>
+        <point x="120" y="60"></point>
+        <point x="120" y="105"></point>
+        <point x="15" y="165"></point>
+        <point x="15" y="195"></point>
+        <point x="120" y="180"></point>
+        <point x="135" y="240"></point>
+        <point x="105" y="270"></point>
+        <point x="120" y="285"></point>
+        <point x="150" y="270"></point>
+        <point x="180" y="285"></point>
+        <point x="210" y="270"></point>
+        <point x="165" y="240"></point>
+        <point x="180" y="180"></point>
+        <point x="285" y="195"></point>
+        <point x="285" y="165"></point>
+        <point x="180" y="105"></point>
+        <point x="180" y="60"></point>
+        <point x="165" y="15"></point>
+      </polygon>
+    </shape>
+    <shape name="arrow" rotatable="true" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="150" y="0"></point>
+        <point x="0" y="150"></point>
+        <point x="105" y="150"></point>
+        <point x="105" y="293"></point>
+        <point x="195" y="293"></point>
+        <point x="195" y="150"></point>
+        <point x="300" y="150"></point>
+      </polygon>
+    </shape>
+    <shape name="box" rotatable="false" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="150" y="285"></point>
+        <point x="285" y="225"></point>
+        <point x="285" y="75"></point>
+        <point x="150" y="135"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="150" y="135"></point>
+        <point x="15" y="75"></point>
+        <point x="150" y="15"></point>
+        <point x="285" y="75"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="15" y="75"></point>
+        <point x="15" y="225"></point>
+        <point x="150" y="285"></point>
+        <point x="150" y="135"></point>
+      </polygon>
+      <line endX="150" startY="285" marked="false" color="255" endY="135" startX="150"></line>
+      <line endX="15" startY="135" marked="false" color="255" endY="75" startX="150"></line>
+      <line endX="285" startY="135" marked="false" color="255" endY="75" startX="150"></line>
+    </shape>
+    <shape name="bug" rotatable="true" editableColorIndex="0">
+      <circle x="96" y="182" marked="true" color="-1920102913" diameter="108" filled="true"></circle>
+      <circle x="110" y="127" marked="true" color="-1920102913" diameter="80" filled="true"></circle>
+      <circle x="110" y="75" marked="true" color="-1920102913" diameter="80" filled="true"></circle>
+      <line endX="80" startY="100" marked="true" color="-1920102913" endY="30" startX="150"></line>
+      <line endX="220" startY="100" marked="true" color="-1920102913" endY="30" startX="150"></line>
+    </shape>
+    <shape name="butterfly" rotatable="true" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="150" y="165"></point>
+        <point x="209" y="199"></point>
+        <point x="225" y="225"></point>
+        <point x="225" y="255"></point>
+        <point x="195" y="270"></point>
+        <point x="165" y="255"></point>
+        <point x="150" y="240"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="150" y="165"></point>
+        <point x="89" y="198"></point>
+        <point x="75" y="225"></point>
+        <point x="75" y="255"></point>
+        <point x="105" y="270"></point>
+        <point x="135" y="255"></point>
+        <point x="150" y="240"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="139" y="148"></point>
+        <point x="100" y="105"></point>
+        <point x="55" y="90"></point>
+        <point x="25" y="90"></point>
+        <point x="10" y="105"></point>
+        <point x="10" y="135"></point>
+        <point x="25" y="180"></point>
+        <point x="40" y="195"></point>
+        <point x="85" y="194"></point>
+        <point x="139" y="163"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="162" y="150"></point>
+        <point x="200" y="105"></point>
+        <point x="245" y="90"></point>
+        <point x="275" y="90"></point>
+        <point x="290" y="105"></point>
+        <point x="290" y="135"></point>
+        <point x="275" y="180"></point>
+        <point x="260" y="195"></point>
+        <point x="215" y="195"></point>
+        <point x="162" y="165"></point>
+      </polygon>
+      <polygon color="255" filled="true" marked="false">
+        <point x="150" y="255"></point>
+        <point x="135" y="225"></point>
+        <point x="120" y="150"></point>
+        <point x="135" y="120"></point>
+        <point x="150" y="105"></point>
+        <point x="165" y="120"></point>
+        <point x="180" y="150"></point>
+        <point x="165" y="225"></point>
+      </polygon>
+      <circle x="135" y="90" marked="false" color="255" diameter="30" filled="true"></circle>
+      <line endX="195" startY="105" marked="false" color="255" endY="60" startX="150"></line>
+      <line endX="105" startY="105" marked="false" color="255" endY="60" startX="150"></line>
+    </shape>
+    <shape name="car" rotatable="false" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="300" y="180"></point>
+        <point x="279" y="164"></point>
+        <point x="261" y="144"></point>
+        <point x="240" y="135"></point>
+        <point x="226" y="132"></point>
+        <point x="213" y="106"></point>
+        <point x="203" y="84"></point>
+        <point x="185" y="63"></point>
+        <point x="159" y="50"></point>
+        <point x="135" y="50"></point>
+        <point x="75" y="60"></point>
+        <point x="0" y="150"></point>
+        <point x="0" y="165"></point>
+        <point x="0" y="225"></point>
+        <point x="300" y="225"></point>
+        <point x="300" y="180"></point>
+      </polygon>
+      <circle x="180" y="180" marked="false" color="255" diameter="90" filled="true"></circle>
+      <circle x="30" y="180" marked="false" color="255" diameter="90" filled="true"></circle>
+      <polygon color="255" filled="true" marked="false">
+        <point x="162" y="80"></point>
+        <point x="132" y="78"></point>
+        <point x="134" y="135"></point>
+        <point x="209" y="135"></point>
+        <point x="194" y="105"></point>
+        <point x="189" y="96"></point>
+        <point x="180" y="89"></point>
+      </polygon>
+      <circle x="47" y="195" marked="true" color="-1920102913" diameter="58" filled="true"></circle>
+      <circle x="195" y="195" marked="true" color="-1920102913" diameter="58" filled="true"></circle>
+    </shape>
+    <shape name="circle" rotatable="false" editableColorIndex="0">
+      <circle x="0" y="0" marked="true" color="-1920102913" diameter="300" filled="true"></circle>
+    </shape>
+    <shape name="circle 2" rotatable="false" editableColorIndex="0">
+      <circle x="0" y="0" marked="true" color="-1920102913" diameter="300" filled="true"></circle>
+      <circle x="30" y="30" marked="false" color="255" diameter="240" filled="true"></circle>
+    </shape>
+    <shape name="cow" rotatable="false" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="200" y="193"></point>
+        <point x="197" y="249"></point>
+        <point x="179" y="249"></point>
+        <point x="177" y="196"></point>
+        <point x="166" y="187"></point>
+        <point x="140" y="189"></point>
+        <point x="93" y="191"></point>
+        <point x="78" y="179"></point>
+        <point x="72" y="211"></point>
+        <point x="49" y="209"></point>
+        <point x="48" y="181"></point>
+        <point x="37" y="149"></point>
+        <point x="25" y="120"></point>
+        <point x="25" y="89"></point>
+        <point x="45" y="72"></point>
+        <point x="103" y="84"></point>
+        <point x="179" y="75"></point>
+        <point x="198" y="76"></point>
+        <point x="252" y="64"></point>
+        <point x="272" y="81"></point>
+        <point x="293" y="103"></point>
+        <point x="285" y="121"></point>
+        <point x="255" y="121"></point>
+        <point x="242" y="118"></point>
+        <point x="224" y="167"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="73" y="210"></point>
+        <point x="86" y="251"></point>
+        <point x="62" y="249"></point>
+        <point x="48" y="208"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="25" y="114"></point>
+        <point x="16" y="195"></point>
+        <point x="9" y="204"></point>
+        <point x="23" y="213"></point>
+        <point x="25" y="200"></point>
+        <point x="39" y="123"></point>
+      </polygon>
+    </shape>
+    <shape name="cylinder" rotatable="false" editableColorIndex="0">
+      <circle x="0" y="0" marked="true" color="-1920102913" diameter="300" filled="true"></circle>
+    </shape>
+    <shape name="dot" rotatable="false" editableColorIndex="0">
+      <circle x="90" y="90" marked="true" color="-1920102913" diameter="120" filled="true"></circle>
+    </shape>
+    <shape name="face happy" rotatable="false" editableColorIndex="0">
+      <circle x="8" y="8" marked="true" color="-1920102913" diameter="285" filled="true"></circle>
+      <circle x="60" y="75" marked="false" color="255" diameter="60" filled="true"></circle>
+      <circle x="180" y="75" marked="false" color="255" diameter="60" filled="true"></circle>
+      <polygon color="255" filled="true" marked="false">
+        <point x="150" y="255"></point>
+        <point x="90" y="239"></point>
+        <point x="62" y="213"></point>
+        <point x="47" y="191"></point>
+        <point x="67" y="179"></point>
+        <point x="90" y="203"></point>
+        <point x="109" y="218"></point>
+        <point x="150" y="225"></point>
+        <point x="192" y="218"></point>
+        <point x="210" y="203"></point>
+        <point x="227" y="181"></point>
+        <point x="251" y="194"></point>
+        <point x="236" y="217"></point>
+        <point x="212" y="240"></point>
+      </polygon>
+    </shape>
+    <shape name="face neutral" rotatable="false" editableColorIndex="0">
+      <circle x="8" y="7" marked="true" color="-1920102913" diameter="285" filled="true"></circle>
+      <circle x="60" y="75" marked="false" color="255" diameter="60" filled="true"></circle>
+      <circle x="180" y="75" marked="false" color="255" diameter="60" filled="true"></circle>
+      <rectangle endX="240" startY="195" marked="false" color="255" endY="225" startX="60" filled="true"></rectangle>
+    </shape>
+    <shape name="face sad" rotatable="false" editableColorIndex="0">
+      <circle x="8" y="8" marked="true" color="-1920102913" diameter="285" filled="true"></circle>
+      <circle x="60" y="75" marked="false" color="255" diameter="60" filled="true"></circle>
+      <circle x="180" y="75" marked="false" color="255" diameter="60" filled="true"></circle>
+      <polygon color="255" filled="true" marked="false">
+        <point x="150" y="168"></point>
+        <point x="90" y="184"></point>
+        <point x="62" y="210"></point>
+        <point x="47" y="232"></point>
+        <point x="67" y="244"></point>
+        <point x="90" y="220"></point>
+        <point x="109" y="205"></point>
+        <point x="150" y="198"></point>
+        <point x="192" y="205"></point>
+        <point x="210" y="220"></point>
+        <point x="227" y="242"></point>
+        <point x="251" y="229"></point>
+        <point x="236" y="206"></point>
+        <point x="212" y="183"></point>
+      </polygon>
+    </shape>
+    <shape name="fish" rotatable="false" editableColorIndex="0">
+      <polygon color="-1" filled="true" marked="false">
+        <point x="44" y="131"></point>
+        <point x="21" y="87"></point>
+        <point x="15" y="86"></point>
+        <point x="0" y="120"></point>
+        <point x="15" y="150"></point>
+        <point x="0" y="180"></point>
+        <point x="13" y="214"></point>
+        <point x="20" y="212"></point>
+        <point x="45" y="166"></point>
+      </polygon>
+      <polygon color="-1" filled="true" marked="false">
+        <point x="135" y="195"></point>
+        <point x="119" y="235"></point>
+        <point x="95" y="218"></point>
+        <point x="76" y="210"></point>
+        <point x="46" y="204"></point>
+        <point x="60" y="165"></point>
+      </polygon>
+      <polygon color="-1" filled="true" marked="false">
+        <point x="75" y="45"></point>
+        <point x="83" y="77"></point>
+        <point x="71" y="103"></point>
+        <point x="86" y="114"></point>
+        <point x="166" y="78"></point>
+        <point x="135" y="60"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="30" y="136"></point>
+        <point x="151" y="77"></point>
+        <point x="226" y="81"></point>
+        <point x="280" y="119"></point>
+        <point x="292" y="146"></point>
+        <point x="292" y="160"></point>
+        <point x="287" y="170"></point>
+        <point x="270" y="195"></point>
+        <point x="195" y="210"></point>
+        <point x="151" y="212"></point>
+        <point x="30" y="166"></point>
+      </polygon>
+      <circle x="215" y="106" marked="false" color="255" diameter="30" filled="true"></circle>
+    </shape>
+    <shape name="flag" rotatable="false" editableColorIndex="0">
+      <rectangle endX="75" startY="15" marked="true" color="-1920102913" endY="300" startX="60" filled="true"></rectangle>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="90" y="150"></point>
+        <point x="270" y="90"></point>
+        <point x="90" y="30"></point>
+      </polygon>
+      <line endX="90" startY="135" marked="true" color="-1920102913" endY="135" startX="75"></line>
+      <line endX="90" startY="45" marked="true" color="-1920102913" endY="45" startX="75"></line>
+    </shape>
+    <shape name="flower" rotatable="false" editableColorIndex="0">
+      <polygon color="1504722175" filled="true" marked="false">
+        <point x="135" y="120"></point>
+        <point x="165" y="165"></point>
+        <point x="180" y="210"></point>
+        <point x="180" y="240"></point>
+        <point x="150" y="300"></point>
+        <point x="165" y="300"></point>
+        <point x="195" y="240"></point>
+        <point x="195" y="195"></point>
+        <point x="165" y="135"></point>
+      </polygon>
+      <circle x="85" y="132" marked="true" color="-1920102913" diameter="38" filled="true"></circle>
+      <circle x="130" y="147" marked="true" color="-1920102913" diameter="38" filled="true"></circle>
+      <circle x="192" y="85" marked="true" color="-1920102913" diameter="38" filled="true"></circle>
+      <circle x="85" y="40" marked="true" color="-1920102913" diameter="38" filled="true"></circle>
+      <circle x="177" y="40" marked="true" color="-1920102913" diameter="38" filled="true"></circle>
+      <circle x="177" y="132" marked="true" color="-1920102913" diameter="38" filled="true"></circle>
+      <circle x="70" y="85" marked="true" color="-1920102913" diameter="38" filled="true"></circle>
+      <circle x="130" y="25" marked="true" color="-1920102913" diameter="38" filled="true"></circle>
+      <circle x="96" y="51" marked="true" color="-1920102913" diameter="108" filled="true"></circle>
+      <circle x="113" y="68" marked="false" color="255" diameter="74" filled="true"></circle>
+      <polygon color="1504722175" filled="true" marked="false">
+        <point x="189" y="233"></point>
+        <point x="219" y="188"></point>
+        <point x="249" y="173"></point>
+        <point x="279" y="188"></point>
+        <point x="234" y="218"></point>
+      </polygon>
+      <polygon color="1504722175" filled="true" marked="false">
+        <point x="180" y="255"></point>
+        <point x="150" y="210"></point>
+        <point x="105" y="210"></point>
+        <point x="75" y="240"></point>
+        <point x="135" y="240"></point>
+      </polygon>
+    </shape>
+    <shape name="house" rotatable="false" editableColorIndex="0">
+      <rectangle endX="255" startY="120" marked="true" color="-1920102913" endY="285" startX="45" filled="true"></rectangle>
+      <rectangle endX="180" startY="210" marked="false" color="255" endY="285" startX="120" filled="true"></rectangle>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="15" y="120"></point>
+        <point x="150" y="15"></point>
+        <point x="285" y="120"></point>
+      </polygon>
+      <line endX="270" startY="120" marked="false" color="255" endY="120" startX="30"></line>
+    </shape>
+    <shape name="leaf" rotatable="false" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="150" y="210"></point>
+        <point x="135" y="195"></point>
+        <point x="120" y="210"></point>
+        <point x="60" y="210"></point>
+        <point x="30" y="195"></point>
+        <point x="60" y="180"></point>
+        <point x="60" y="165"></point>
+        <point x="15" y="135"></point>
+        <point x="30" y="120"></point>
+        <point x="15" y="105"></point>
+        <point x="40" y="104"></point>
+        <point x="45" y="90"></point>
+        <point x="60" y="90"></point>
+        <point x="90" y="105"></point>
+        <point x="105" y="120"></point>
+        <point x="120" y="120"></point>
+        <point x="105" y="60"></point>
+        <point x="120" y="60"></point>
+        <point x="135" y="30"></point>
+        <point x="150" y="15"></point>
+        <point x="165" y="30"></point>
+        <point x="180" y="60"></point>
+        <point x="195" y="60"></point>
+        <point x="180" y="120"></point>
+        <point x="195" y="120"></point>
+        <point x="210" y="105"></point>
+        <point x="240" y="90"></point>
+        <point x="255" y="90"></point>
+        <point x="263" y="104"></point>
+        <point x="285" y="105"></point>
+        <point x="270" y="120"></point>
+        <point x="285" y="135"></point>
+        <point x="240" y="165"></point>
+        <point x="240" y="180"></point>
+        <point x="270" y="195"></point>
+        <point x="240" y="210"></point>
+        <point x="180" y="210"></point>
+        <point x="165" y="195"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="135" y="195"></point>
+        <point x="135" y="240"></point>
+        <point x="120" y="255"></point>
+        <point x="105" y="255"></point>
+        <point x="105" y="285"></point>
+        <point x="135" y="285"></point>
+        <point x="165" y="240"></point>
+        <point x="165" y="195"></point>
+      </polygon>
+    </shape>
+    <shape name="line" rotatable="true" editableColorIndex="0">
+      <line endX="150" startY="0" marked="true" color="-1920102913" endY="300" startX="150"></line>
+    </shape>
+    <shape name="line half" rotatable="true" editableColorIndex="0">
+      <line endX="150" startY="0" marked="true" color="-1920102913" endY="150" startX="150"></line>
+    </shape>
+    <shape name="pentagon" rotatable="false" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="150" y="15"></point>
+        <point x="15" y="120"></point>
+        <point x="60" y="285"></point>
+        <point x="240" y="285"></point>
+        <point x="285" y="120"></point>
+      </polygon>
+    </shape>
+    <shape name="person" rotatable="false" editableColorIndex="0">
+      <circle x="110" y="5" marked="true" color="-1920102913" diameter="80" filled="true"></circle>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="105" y="90"></point>
+        <point x="120" y="195"></point>
+        <point x="90" y="285"></point>
+        <point x="105" y="300"></point>
+        <point x="135" y="300"></point>
+        <point x="150" y="225"></point>
+        <point x="165" y="300"></point>
+        <point x="195" y="300"></point>
+        <point x="210" y="285"></point>
+        <point x="180" y="195"></point>
+        <point x="195" y="90"></point>
+      </polygon>
+      <rectangle endX="172" startY="79" marked="true" color="-1920102913" endY="94" startX="127" filled="true"></rectangle>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="195" y="90"></point>
+        <point x="240" y="150"></point>
+        <point x="225" y="180"></point>
+        <point x="165" y="105"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="105" y="90"></point>
+        <point x="60" y="150"></point>
+        <point x="75" y="180"></point>
+        <point x="135" y="105"></point>
+      </polygon>
+    </shape>
+    <shape name="plant" rotatable="false" editableColorIndex="0">
+      <rectangle endX="165" startY="90" marked="true" color="-1920102913" endY="300" startX="135" filled="true"></rectangle>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="135" y="255"></point>
+        <point x="90" y="210"></point>
+        <point x="45" y="195"></point>
+        <point x="75" y="255"></point>
+        <point x="135" y="285"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="165" y="255"></point>
+        <point x="210" y="210"></point>
+        <point x="255" y="195"></point>
+        <point x="225" y="255"></point>
+        <point x="165" y="285"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="135" y="180"></point>
+        <point x="90" y="135"></point>
+        <point x="45" y="120"></point>
+        <point x="75" y="180"></point>
+        <point x="135" y="210"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="165" y="180"></point>
+        <point x="165" y="210"></point>
+        <point x="225" y="180"></point>
+        <point x="255" y="120"></point>
+        <point x="210" y="135"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="135" y="105"></point>
+        <point x="90" y="60"></point>
+        <point x="45" y="45"></point>
+        <point x="75" y="105"></point>
+        <point x="135" y="135"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="165" y="105"></point>
+        <point x="165" y="135"></point>
+        <point x="225" y="105"></point>
+        <point x="255" y="45"></point>
+        <point x="210" y="60"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="135" y="90"></point>
+        <point x="120" y="45"></point>
+        <point x="150" y="15"></point>
+        <point x="180" y="45"></point>
+        <point x="165" y="90"></point>
+      </polygon>
+    </shape>
+    <shape name="square" rotatable="false" editableColorIndex="0">
+      <rectangle endX="270" startY="30" marked="true" color="-1920102913" endY="270" startX="30" filled="true"></rectangle>
+    </shape>
+    <shape name="square 2" rotatable="false" editableColorIndex="0">
+      <rectangle endX="270" startY="30" marked="true" color="-1920102913" endY="270" startX="30" filled="true"></rectangle>
+      <rectangle endX="240" startY="60" marked="false" color="255" endY="240" startX="60" filled="true"></rectangle>
+    </shape>
+    <shape name="star" rotatable="false" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="151" y="1"></point>
+        <point x="185" y="108"></point>
+        <point x="298" y="108"></point>
+        <point x="207" y="175"></point>
+        <point x="242" y="282"></point>
+        <point x="151" y="216"></point>
+        <point x="59" y="282"></point>
+        <point x="94" y="175"></point>
+        <point x="3" y="108"></point>
+        <point x="116" y="108"></point>
+      </polygon>
+    </shape>
+    <shape name="target" rotatable="false" editableColorIndex="0">
+      <circle x="0" y="0" marked="true" color="-1920102913" diameter="300" filled="true"></circle>
+      <circle x="30" y="30" marked="false" color="255" diameter="240" filled="true"></circle>
+      <circle x="60" y="60" marked="true" color="-1920102913" diameter="180" filled="true"></circle>
+      <circle x="90" y="90" marked="false" color="255" diameter="120" filled="true"></circle>
+      <circle x="120" y="120" marked="true" color="-1920102913" diameter="60" filled="true"></circle>
+    </shape>
+    <shape name="tree" rotatable="false" editableColorIndex="0">
+      <circle x="118" y="3" marked="true" color="-1920102913" diameter="94" filled="true"></circle>
+      <rectangle endX="180" startY="195" marked="false" color="-1653716737" endY="300" startX="120" filled="true"></rectangle>
+      <circle x="65" y="21" marked="true" color="-1920102913" diameter="108" filled="true"></circle>
+      <circle x="116" y="41" marked="true" color="-1920102913" diameter="127" filled="true"></circle>
+      <circle x="45" y="90" marked="true" color="-1920102913" diameter="120" filled="true"></circle>
+      <circle x="104" y="74" marked="true" color="-1920102913" diameter="152" filled="true"></circle>
+    </shape>
+    <shape name="triangle" rotatable="false" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="150" y="30"></point>
+        <point x="15" y="255"></point>
+        <point x="285" y="255"></point>
+      </polygon>
+    </shape>
+    <shape name="triangle 2" rotatable="false" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="150" y="30"></point>
+        <point x="15" y="255"></point>
+        <point x="285" y="255"></point>
+      </polygon>
+      <polygon color="255" filled="true" marked="false">
+        <point x="151" y="99"></point>
+        <point x="225" y="223"></point>
+        <point x="75" y="224"></point>
+      </polygon>
+    </shape>
+    <shape name="truck" rotatable="false" editableColorIndex="0">
+      <rectangle endX="195" startY="45" marked="true" color="-1920102913" endY="187" startX="4" filled="true"></rectangle>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="296" y="193"></point>
+        <point x="296" y="150"></point>
+        <point x="259" y="134"></point>
+        <point x="244" y="104"></point>
+        <point x="208" y="104"></point>
+        <point x="207" y="194"></point>
+      </polygon>
+      <rectangle endX="195" startY="60" marked="false" color="-1" endY="105" startX="195" filled="true"></rectangle>
+      <polygon color="255" filled="true" marked="false">
+        <point x="238" y="112"></point>
+        <point x="252" y="141"></point>
+        <point x="219" y="141"></point>
+        <point x="218" y="112"></point>
+      </polygon>
+      <circle x="234" y="174" marked="false" color="255" diameter="42" filled="true"></circle>
+      <rectangle endX="214" startY="185" marked="true" color="-1920102913" endY="194" startX="181" filled="true"></rectangle>
+      <circle x="144" y="174" marked="false" color="255" diameter="42" filled="true"></circle>
+      <circle x="24" y="174" marked="false" color="255" diameter="42" filled="true"></circle>
+      <circle x="24" y="174" marked="true" color="-1920102913" diameter="42" filled="false"></circle>
+      <circle x="144" y="174" marked="true" color="-1920102913" diameter="42" filled="false"></circle>
+      <circle x="234" y="174" marked="true" color="-1920102913" diameter="42" filled="false"></circle>
+    </shape>
+    <shape name="turtle" rotatable="true" editableColorIndex="0">
+      <polygon color="1504722175" filled="true" marked="false">
+        <point x="215" y="204"></point>
+        <point x="240" y="233"></point>
+        <point x="246" y="254"></point>
+        <point x="228" y="266"></point>
+        <point x="215" y="252"></point>
+        <point x="193" y="210"></point>
+      </polygon>
+      <polygon color="1504722175" filled="true" marked="false">
+        <point x="195" y="90"></point>
+        <point x="225" y="75"></point>
+        <point x="245" y="75"></point>
+        <point x="260" y="89"></point>
+        <point x="269" y="108"></point>
+        <point x="261" y="124"></point>
+        <point x="240" y="105"></point>
+        <point x="225" y="105"></point>
+        <point x="210" y="105"></point>
+      </polygon>
+      <polygon color="1504722175" filled="true" marked="false">
+        <point x="105" y="90"></point>
+        <point x="75" y="75"></point>
+        <point x="55" y="75"></point>
+        <point x="40" y="89"></point>
+        <point x="31" y="108"></point>
+        <point x="39" y="124"></point>
+        <point x="60" y="105"></point>
+        <point x="75" y="105"></point>
+        <point x="90" y="105"></point>
+      </polygon>
+      <polygon color="1504722175" filled="true" marked="false">
+        <point x="132" y="85"></point>
+        <point x="134" y="64"></point>
+        <point x="107" y="51"></point>
+        <point x="108" y="17"></point>
+        <point x="150" y="2"></point>
+        <point x="192" y="18"></point>
+        <point x="192" y="52"></point>
+        <point x="169" y="65"></point>
+        <point x="172" y="87"></point>
+      </polygon>
+      <polygon color="1504722175" filled="true" marked="false">
+        <point x="85" y="204"></point>
+        <point x="60" y="233"></point>
+        <point x="54" y="254"></point>
+        <point x="72" y="266"></point>
+        <point x="85" y="252"></point>
+        <point x="107" y="210"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="119" y="75"></point>
+        <point x="179" y="75"></point>
+        <point x="209" y="101"></point>
+        <point x="224" y="135"></point>
+        <point x="220" y="225"></point>
+        <point x="175" y="261"></point>
+        <point x="128" y="261"></point>
+        <point x="81" y="224"></point>
+        <point x="74" y="135"></point>
+        <point x="88" y="99"></point>
+      </polygon>
+    </shape>
+    <shape name="wheel" rotatable="false" editableColorIndex="0">
+      <circle x="3" y="3" marked="true" color="-1920102913" diameter="294" filled="true"></circle>
+      <circle x="30" y="30" marked="false" color="255" diameter="240" filled="true"></circle>
+      <line endX="150" startY="285" marked="true" color="-1920102913" endY="15" startX="150"></line>
+      <line endX="285" startY="150" marked="true" color="-1920102913" endY="150" startX="15"></line>
+      <circle x="120" y="120" marked="true" color="-1920102913" diameter="60" filled="true"></circle>
+      <line endX="79" startY="40" marked="true" color="-1920102913" endY="269" startX="216"></line>
+      <line endX="269" startY="84" marked="true" color="-1920102913" endY="221" startX="40"></line>
+      <line endX="269" startY="216" marked="true" color="-1920102913" endY="79" startX="40"></line>
+      <line endX="221" startY="40" marked="true" color="-1920102913" endY="269" startX="84"></line>
+    </shape>
+    <shape name="x" rotatable="false" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="270" y="75"></point>
+        <point x="225" y="30"></point>
+        <point x="30" y="225"></point>
+        <point x="75" y="270"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="30" y="75"></point>
+        <point x="75" y="30"></point>
+        <point x="270" y="225"></point>
+        <point x="225" y="270"></point>
+      </polygon>
+    </shape>
+  </turtleShapes>
+  <linkShapes>
+    <shape name="default" curviness="0.0">
+      <lines>
+        <line x="-0.2" visible="false">
+          <dash value="0.0"></dash>
+          <dash value="1.0"></dash>
+        </line>
+        <line x="0.0" visible="true">
+          <dash value="1.0"></dash>
+          <dash value="0.0"></dash>
+        </line>
+        <line x="0.2" visible="false">
+          <dash value="0.0"></dash>
+          <dash value="1.0"></dash>
+        </line>
+      </lines>
+      <indicator>
+        <shape name="link direction" rotatable="true" editableColorIndex="0">
+          <line endX="90" startY="150" marked="true" color="-1920102913" endY="180" startX="150"></line>
+          <line endX="210" startY="150" marked="true" color="-1920102913" endY="180" startX="150"></line>
+        </shape>
+      </indicator>
+    </shape>
+  </linkShapes>
+  <previewCommands>setup-escenario "base" 42 repeat 900 [ go ]</previewCommands>
+  <experiments>
+    <experiment name="escenarios" repetitions="1" sequentialRunOrder="true" runMetricsEveryStep="false" timeLimit="3600"><setup>setup-ajustado escenario-gui semilla-gui param-sens factor-sens
+set anio-intervencion anio-intervencion-gui</setup><go>go</go><runMetricsCondition>ticks mod 30 = 0</runMetricsCondition><metrics><metric>anio</metric><metric>extension-km</metric><metric>frente-norte-km</metric><metric>nidos-argentina</metric><metric>nidos-rival</metric><metric>nidos-nativa</metric><metric>pob-argentina</metric><metric>pob-rival</metric><metric>pob-nativa</metric><metric>pob-nativa-apto</metric><metric>desplazamiento-nativas</metric><metric>bajas-ultimo-anio-millones</metric><metric>saltos-intentados</metric><metric>saltos-exitosos</metric><metric>nidos-al-norte-barrera</metric><metric>val-extension-km</metric><metric>val-desplazamiento</metric><metric>val-bajas-frontera</metric></metrics><constants><enumeratedValueSet variable="escenario-gui"><value value="&quot;base&quot;"></value><value value="&quot;sin-invasion&quot;"></value><value value="&quot;sin-saltos&quot;"></value><value value="&quot;barrera&quot;"></value><value value="&quot;control-saltos&quot;"></value><value value="&quot;barrera+control&quot;"></value><value value="&quot;cebos&quot;"></value><value value="&quot;escasez&quot;"></value><value value="&quot;integrado&quot;"></value></enumeratedValueSet><steppedValueSet variable="semilla-gui" first="101" step="1" last="110"></steppedValueSet><enumeratedValueSet variable="param-sens"><value value="&quot;ninguno&quot;"></value></enumeratedValueSet><enumeratedValueSet variable="factor-sens"><value value="1"></value></enumeratedValueSet><enumeratedValueSet variable="anio-intervencion-gui"><value value="30"></value></enumeratedValueSet></constants></experiment>
+    <experiment name="ventana-de-oportunidad" repetitions="1" sequentialRunOrder="true" runMetricsEveryStep="false" timeLimit="3600"><setup>setup-ajustado escenario-gui semilla-gui param-sens factor-sens
+set anio-intervencion anio-intervencion-gui</setup><go>go</go><runMetricsCondition>ticks mod 30 = 0</runMetricsCondition><metrics><metric>anio</metric><metric>extension-km</metric><metric>frente-norte-km</metric><metric>nidos-argentina</metric><metric>nidos-rival</metric><metric>nidos-nativa</metric><metric>pob-argentina</metric><metric>pob-rival</metric><metric>pob-nativa</metric><metric>pob-nativa-apto</metric><metric>desplazamiento-nativas</metric><metric>bajas-ultimo-anio-millones</metric><metric>saltos-intentados</metric><metric>saltos-exitosos</metric><metric>nidos-al-norte-barrera</metric><metric>val-extension-km</metric><metric>val-desplazamiento</metric><metric>val-bajas-frontera</metric></metrics><constants><enumeratedValueSet variable="escenario-gui"><value value="&quot;integrado&quot;"></value></enumeratedValueSet><steppedValueSet variable="semilla-gui" first="101" step="1" last="110"></steppedValueSet><enumeratedValueSet variable="param-sens"><value value="&quot;ninguno&quot;"></value></enumeratedValueSet><enumeratedValueSet variable="factor-sens"><value value="1"></value></enumeratedValueSet><enumeratedValueSet variable="anio-intervencion-gui"><value value="10"></value><value value="20"></value><value value="30"></value><value value="40"></value><value value="50"></value><value value="70"></value></enumeratedValueSet></constants></experiment>
+    <experiment name="sensibilidad" repetitions="1" sequentialRunOrder="true" runMetricsEveryStep="false" timeLimit="3000"><setup>setup-ajustado escenario-gui semilla-gui param-sens factor-sens
+set anio-intervencion anio-intervencion-gui</setup><go>go</go><runMetricsCondition>ticks mod 30 = 0</runMetricsCondition><metrics><metric>anio</metric><metric>extension-km</metric><metric>frente-norte-km</metric><metric>nidos-argentina</metric><metric>nidos-rival</metric><metric>nidos-nativa</metric><metric>pob-argentina</metric><metric>pob-rival</metric><metric>pob-nativa</metric><metric>pob-nativa-apto</metric><metric>desplazamiento-nativas</metric><metric>bajas-ultimo-anio-millones</metric><metric>saltos-intentados</metric><metric>saltos-exitosos</metric><metric>nidos-al-norte-barrera</metric><metric>val-extension-km</metric><metric>val-desplazamiento</metric><metric>val-bajas-frontera</metric></metrics><constants><enumeratedValueSet variable="escenario-gui"><value value="&quot;base&quot;"></value></enumeratedValueSet><steppedValueSet variable="semilla-gui" first="101" step="1" last="105"></steppedValueSet><enumeratedValueSet variable="param-sens"><value value="&quot;saltos-por-colonia-anio&quot;"></value><value value="&quot;dist-salto-km&quot;"></value><value value="&quot;hormigas-salto&quot;"></value><value value="&quot;fuerza-arg&quot;"></value><value value="&quot;tasa-repro-arg&quot;"></value><value value="&quot;melaza-por-tick&quot;"></value><value value="&quot;max-por-colonia-arg&quot;"></value><value value="&quot;mortalidad-natural&quot;"></value><value value="&quot;ancho-costero-km&quot;"></value><value value="&quot;limite-norte-km&quot;"></value></enumeratedValueSet><enumeratedValueSet variable="factor-sens"><value value="0.75"></value><value value="1.25"></value></enumeratedValueSet><enumeratedValueSet variable="anio-intervencion-gui"><value value="30"></value></enumeratedValueSet></constants></experiment>
+    <experiment name="calibracion-saltos" repetitions="1" sequentialRunOrder="true" runMetricsEveryStep="false" timeLimit="3000"><setup>setup-ajustado escenario-gui semilla-gui param-sens factor-sens
+set anio-intervencion anio-intervencion-gui</setup><go>go</go><runMetricsCondition>ticks mod 30 = 0</runMetricsCondition><metrics><metric>anio</metric><metric>extension-km</metric><metric>frente-norte-km</metric><metric>nidos-argentina</metric><metric>nidos-rival</metric><metric>nidos-nativa</metric><metric>pob-argentina</metric><metric>pob-rival</metric><metric>pob-nativa</metric><metric>pob-nativa-apto</metric><metric>desplazamiento-nativas</metric><metric>bajas-ultimo-anio-millones</metric><metric>saltos-intentados</metric><metric>saltos-exitosos</metric><metric>nidos-al-norte-barrera</metric><metric>val-extension-km</metric><metric>val-desplazamiento</metric><metric>val-bajas-frontera</metric></metrics><constants><enumeratedValueSet variable="escenario-gui"><value value="&quot;base&quot;"></value></enumeratedValueSet><steppedValueSet variable="semilla-gui" first="1" step="1" last="3"></steppedValueSet><enumeratedValueSet variable="param-sens"><value value="&quot;saltos-por-colonia-anio&quot;"></value></enumeratedValueSet><enumeratedValueSet variable="factor-sens"><value value="0.4"></value><value value="0.6"></value><value value="0.8"></value><value value="1"></value></enumeratedValueSet><enumeratedValueSet variable="anio-intervencion-gui"><value value="30"></value></enumeratedValueSet></constants></experiment>
+  </experiments>
+</model>
