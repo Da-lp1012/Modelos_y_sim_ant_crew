@@ -62,15 +62,27 @@ un auditor y citada contra su cota o ley. **Esta es la versión del repositorio.
 
 ---
 
-## Iteración 4 — Pruebas de estrés (validación del rechazo)
+## Iteración 4 — Alinear el crew con el modelo NetLogo real + derivar mejoras
+
+Al conectar el crew con el modelo real (`hormigasim`), se ajustaron las cotas a la escala
+verdadera (12,5 km/patch, corredor 1.400 km, 14 pruebas V1–V14) y se añadió el bloque **(e)
+Mejoras propuestas** al formato de salida: el agente ya no solo valida, también deriva
+mejoras accionables sobre el código. Resultados en `docs/AUDITORIA-Y-MEJORAS.md`:
+
+- Auditoría del modelo base → `APROBADO con reservas`, con cuatro reservas que coinciden con
+  las objeciones del profesor (expansión, caracterización, estocasticidad, replicabilidad).
+- Cada reserva se mapeó a una mejora verificable del modelo (M1 réplicas + IC, M2
+  descomposición del avance, M3 gremios nativos, M4 estocasticidad declarada).
+
+## Iteración 5 — Pruebas de estrés (validación del rechazo)
 
 Para comprobar que el crew no aprueba por defecto, se le sometieron entradas inválidas.
-Resultados reales documentados en `docs/EVIDENCIA-CORRIDAS.md`:
+Resultados en `docs/EVIDENCIA-CORRIDAS.md`:
 
-- **B:** `v_brot_frac=0.50` sin humanos, frente 1.240 km, `p_nat=-320 M` → `REQUIERE
-  AJUSTE`, 3 anomalías citadas.
-- **D:** barrera `B=1.5` (fracción > 1) → `REQUIERE AJUSTE`.
-- **E:** desplazamiento 100 % en t=0 (viola causalidad) → `REQUIERE AJUSTE`.
+- **B:** frente 1.300 km con `factor-saltos=0` + población nativa negativa → `REQUIERE
+  AJUSTE` (prueba V12 y conservación V3).
+- **C:** `eficacia-cebo=1.4` (fracción > 1) → `REQUIERE AJUSTE`.
+- **D:** extensión 1.600 km > 1.400 km (dominio) → `REQUIERE AJUSTE`.
 
 Confirma que el agente rechaza con justificación numérica/ecológica, no solo nombra el
 error.
@@ -83,8 +95,9 @@ error.
 |-----------|-------------|---------------|-------------------|
 | 1 | Todo | — | — |
 | 2 | Biología, etapas, consistencia | Rol + cotas numéricas duras | — |
-| 3 | Consistencia entre corridas | Crew de 3 roles + formato fijo (a–d) | `.kiro/steering/`, `.kiro/agents/` |
-| 4 | Evidencia de rechazo | 3 pruebas de estrés documentadas | `docs/EVIDENCIA-CORRIDAS.md` |
+| 3 | Consistencia entre corridas | Crew de 3 roles + formato fijo | `.kiro/steering/`, `.kiro/agents/` |
+| 4 | Conexión con modelo real + mejoras | Cotas reales (12,5 km, V1–V14) + bloque (e) mejoras | `docs/AUDITORIA-Y-MEJORAS.md` |
+| 5 | Evidencia de rechazo | 3 pruebas de estrés documentadas | `docs/EVIDENCIA-CORRIDAS.md` |
 
 > **Pendiente del grupo:** adjuntar capturas reales de las sesiones de Kiro (una por
 > integrante) donde se vea el chat ejecutando `/orquestador-crew`. Eso cierra el

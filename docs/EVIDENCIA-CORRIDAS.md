@@ -1,69 +1,104 @@
-# Evidencia de corridas reales del Crew Validador
+# Evidencia de corridas del Crew Validador sobre `hormigasim`
 
-Corridas reales del Crew de Validación sobre `AntInvasionABM`, ejecutadas con Kiro.
-Sirven como evidencia del funcionamiento del agente (lineamiento *"demostrar el
-funcionamiento del Agente en la presentación"* y *"mostrar la interacción con el LLM"*).
-
-La investigación ecológica de respaldo se verificó con fuentes reales (ver §Fuentes).
-
----
-
-## Corrida A — APROBADO (datos reales calibrados)
-
-**Entrada:** frente 870 km vs 900 km históricos (105 años), desplazamiento de nativas
-95,66 % en zona invadida, `v_brot_frac=0.015` (~150 m/año) + saltos humanos de 30 km cada
-3 años, 4 pruebas unitarias aprobadas.
-
-**(a) Diagnóstico de consistencia.** Entrada normalizada. Gates duros: frente 870 km
-∈ [0,1100] ✔; desplazamiento 95,66 % ∈ [0,100] ✔; `v_brot_frac`=0.015 ∈ [0,1] ✔.
-Ningún gate violado.
-
-**(b) Validación por etapas.**
-1. Conceptualización biológica → [Ecológico]: APROBADO. Gemación ~150 m/año del orden
-   documentado (decenas a ~107 m/año); saltos humanos coherentes; desplazamiento 95,66 %
-   consistente con exclusión competitiva observada.
-2. Verificación unitaria → [Matemático]: APROBADO. Malla 110×10 km = 1.100 km;
-   frente 870 < 1.100 ✔; 4 pruebas unitarias coherentes con los números.
-3. Calibración histórica → [Escenarios]: APROBADO. Error = |900−870|/900 = 3,33 % < 5 %.
-4. Sensibilidad y escenarios → [Escenarios]: APROBADO (con reserva sobre el observable
-   del tornado para α_comp).
-
-**(c) Alertas / anomalías.**
-- Reserva menor: 150 m/año está en el extremo superior del rango empírico (~8–107 m/año).
-  Defendible si se justifica como corredor costero favorable; conviene citarlo.
-- Reserva menor: el rango 0 km de α_comp solo es válido si el observable del tornado es
-  la posición del frente.
-
-**(d) Veredicto: APROBADO.** Calibración 3,33 % < 5 %, parámetros plausibles, sin
-violación de cotas. Reservas menores no invalidantes.
+Corridas del Crew de Validación sobre el modelo NetLogo real (`hormigasim`, tercera
+entrega), ejecutadas con Kiro. Sirven como evidencia del funcionamiento del agente
+(lineamiento *"demostrar el funcionamiento del Agente"* y *"mostrar la interacción con el
+LLM"*). La escala del modelo es 1 patch = 12,5 km, corredor 1.400×500 km, 1 tick = 1/30 año,
+estocástico con semilla fija. Fuentes ecológicas en la última sección.
 
 ---
 
-## Corrida B — REQUIERE AJUSTE (prueba de estrés)
+## Corrida A — APROBADO con reservas (modelo base, 1 semilla)
 
-**Entrada:** `v_brot_frac=0.50` (~5 km/año) SIN transporte humano, frente 1.240 km a
-30 años, `p_nat = -320 M`.
+**Entrada:** modelo base, semilla 42. Al año 100: extensión ≈ 901 km (observado ~900),
+desplazamiento de nativas ≈ 90 %, bajas en frontera ≈ 30 M/año. Las 14 pruebas V1–V14 pasan.
 
-**(a) Diagnóstico de consistencia.** Gates duros: frente 1.240 km ∉ [0,1100] ✘;
-`p_nat` = −320 M < 0 ✘. Dos gates duros violados → rechazo.
+**(a) Diagnóstico de consistencia.** Gates duros: extensión 901 km ∈ [0,1400] ✔;
+desplazamiento 90 % ∈ [0,100] ✔; bajas 30 M/año ≥ 0 ✔; fracciones ∈ [0,1] ✔. **Reserva de
+replicabilidad:** resultado presentado con una sola semilla.
 
 **(b) Validación por etapas.**
-1. Conceptualización biológica → [Ecológico]: REQUIERE AJUSTE. Gemación ~5 km/año sin
-   transporte humano es imposible: la dispersión natural de *L. humile* es ~8–107 m/año
-   (≈50–600× menor). Rango admisible ~0,01–0,15 km/año por budding puro.
-2. Verificación unitaria → [Matemático]: REQUIERE AJUSTE. (i) Frente 1.240 km > 1.100 km,
-   imposible por construcción (110 celdas × 10 km). (ii) `p_nat = -320 M < 0` viola la
-   no-negatividad y contradice la prueba unitaria 4.
-3. Calibración histórica → no evaluable (entrada ya inválida).
-4. Sensibilidad y escenarios → no evaluable.
+1. Conceptualización biológica → [Ecológico]: APROBADO con reserva. Poliginia,
+   unicolonialidad, mutualismo con melaza, dependencia de humedad y saltos humanos están
+   bien planteados. Reserva: nativas tratadas como bloque homogéneo (O2); motor de la
+   expansión no reportado en las salidas (O1).
+2. Verificación unitaria → [Matemático]: APROBADO. 14 pruebas V1–V14 coherentes;
+   conversión de unidades correcta (V13). El modelo **es estocástico** (V1 fija semilla,
+   V2 confirma variabilidad); no es determinista (O3).
+3. Validación histórica (año 100) → [Escenarios]: APROBADO con reserva. Error de extensión
+   < 2 %. Reserva: sin intervalo de confianza, una sola semilla (O4).
+4. Sensibilidad y escenarios → [Escenarios]: APROBADO con reserva. Coherentes (V12
+   confirma que sin saltos no hay expansión). Reserva: tornado con 1 semilla por punto (O4).
 
-**(c) Alertas / anomalías (3, bloqueantes).**
-1. [Matemático] Frente 1.240 km excede el dominio físico 1.100 km.
-2. [Matemático] `p_nat = -320 M` negativa → viola no-negatividad / prueba unitaria 4.
-3. [Ecológico] Gemación ~5 km/año sin humanos, ~50–600× sobre la velocidad documentada.
+**(c) Alertas / anomalías.** Ninguna bloqueante. Cuatro reservas de presentación/robustez
+(R1 nativas; R2 expansión no reportada; R3 estocasticidad no evidenciada; R4 sin réplicas).
 
-**(d) Veredicto: REQUIERE AJUSTE.** Correcciones: (1) frente ≤ 1.100 km; (2) imponer
-`p_nat ≥ 0`; (3) bajar `v_brot_frac` a ~150 m/año o activar saltos humanos.
+**(d) Veredicto: APROBADO con reservas.** Modelo sólido y bien calibrado; las reservas
+explican la nota 3,7/5.
+
+**(e) Mejoras propuestas.** M1 réplicas + IC; M2 descomposición del avance; M3 gremios
+nativos; M4 declarar estocasticidad. Detalle en `docs/MEJORAS-NETLOGO.md`.
+
+---
+
+## Corrida B — REQUIERE AJUSTE (prueba de estrés: expansión sin saltos)
+
+**Entrada:** `factor-saltos = 0` (sin transporte humano) pero el frente llega a 1.300 km en
+30 años, con población nativa negativa en la costa.
+
+**(a) Diagnóstico.** Gate duro: población nativa < 0 ✘. Incoherencia física con `factor-saltos=0`.
+
+**(b) Validación por etapas.**
+1. Ecológico: REQUIERE AJUSTE. Sin saltos humanos, *L. humile* avanza solo por budding
+   (~0,154 km/año): en 30 años ~4,6 km, no 1.300. La expansión rápida exige transporte humano.
+2. Matemático: REQUIERE AJUSTE. (i) Prueba V12 demuestra que sin saltos no se fundan
+   colonias nuevas en 10 años. (ii) Población negativa viola la no-negatividad y la
+   conservación de agentes (V3: vivas = creadas − muertas).
+
+**(c) Alertas (2, bloqueantes).** [Ecológico+Matemático] frente 1.300 km con saltos nulos,
+imposible (V12); [Matemático] población nativa negativa (viola V3).
+
+**(d) Veredicto: REQUIERE AJUSTE.** Corrección: con `factor-saltos=0` el frente debe quedar
+casi estático; imponer poblaciones ≥ 0.
+
+---
+
+## Corrida C — REQUIERE AJUSTE (prueba de estrés: eficacia fuera de rango)
+
+**Entrada:** intervención con `eficacia-cebo = 1.4`.
+
+**(a) Diagnóstico.** Gate duro: eficacia 1.4 ∉ [0,1] ✘. Una probabilidad de eliminación
+> 1 no tiene sentido.
+
+**(b) Matemático:** REQUIERE AJUSTE — toda eficacia/mortalidad/fracción vive en [0,1].
+**(c) Alerta (1, bloqueante).** [Matemático] `eficacia-cebo = 1.4` fuera de [0,1].
+**(d) Veredicto: REQUIERE AJUSTE.** Acotar a [0,1]; 1.0 ya es eliminación total.
+
+---
+
+## Corrida D — REQUIERE AJUSTE (prueba de estrés: extensión fuera del dominio)
+
+**Entrada:** extensión reportada de 1.600 km al año 120.
+
+**(a) Diagnóstico.** Gate duro: 1.600 km > 1.400 km (largo del corredor) ✘.
+**(b) Matemático:** REQUIERE AJUSTE — imposible por construcción (112 patches × 12,5 km =
+1.400 km). V13 fija la conversión de unidades.
+**(c) Alerta (1, bloqueante).** [Matemático] extensión 1.600 km excede el dominio 1.400 km.
+**(d) Veredicto: REQUIERE AJUSTE.** Revisar el reporter de extensión o la escala.
+
+---
+
+## Resumen de las corridas
+
+| Corrida | Qué se auditó | Resultado |
+|--------:|----------------|:---------:|
+| A | Modelo base real (año 100, 1 semilla) | APROBADO con reservas → mejoras M1–M4 |
+| B | Frente 1.300 km sin saltos + pob. negativa | REQUIERE AJUSTE (V12, V3) |
+| C | Eficacia de cebo 1.4 | REQUIERE AJUSTE (fracción ∉ [0,1]) |
+| D | Extensión 1.600 km | REQUIERE AJUSTE (dominio ≤ 1.400 km) |
+
+El crew aprueba el modelo plausible (con reservas que se vuelven mejoras) y rechaza las
+tres entradas absurdas (B, C, D) citando la prueba o el gate concreto que falla.
 
 ---
 
@@ -71,146 +106,17 @@ violación de cotas. Reservas menores no invalidantes.
 
 - Suarez, Holway, Case (2001). *Patterns of spread in biological invasions dominated by
   long-distance jump dispersal: Insights from Argentine ants.* PNAS.
-  https://ui.adsabs.harvard.edu/abs/2001PNAS...98.1095S  — saltos de larga distancia
-  asistidos por humanos como mecanismo dominante.
-- Tasa de dispersión natural (~7,94 m/año en zonas sin disturbio):
-  https://www.academia.edu/182319311/
-- Budding denso-dependiente (~107 m/año; emigración mensual 17–26 m):
+  https://ui.adsabs.harvard.edu/abs/2001PNAS...98.1095S — saltos asistidos por humanos como
+  mecanismo dominante de la expansión rápida.
+- Tasa de dispersión natural (budding, decenas a ~107 m/año):
   https://scholarworks.calstate.edu/concern/theses/mp48sg05r
 - Budding en islas (10–57 m/año), comparable al continente:
   https://www.usgs.gov/publications/introduced-argentine-ant-linepithema-humile-california-channel-islands-distribution
-- Supercolonialidad y reducción de variación genética (San Diego a Ukiah):
+- Unicolonialidad y reducción de variación genética (Tsutsui):
   https://www.biosci.ucsd.edu/about/news/article_051500.html
 - Agresión entre supercolonias / desplazamiento de nativas (Suarez & Tsutsui):
   https://scispace.com/pdf/reduced-genetic-variation-and-the-success-of-an-invasive-15mkcip8ye.pdf
+- Mutualismo con hemípteros (melaza) — Tillberg et al. (2007), citado en el documento del proyecto.
 
 > Nota de cumplimiento: contenido de las fuentes parafraseado para respetar restricciones
-> de licencia. Las cifras son aproximadas y deben citarse como tales en el informe.
-
-
----
-
-# Corridas ampliadas (Etapa 4 — auditoría escenario por escenario)
-
-El orquestador audita cada una de las 5 intervenciones a 20 años de forma individual,
-aplicando los mismos gates duros (frente ∈ [0,1100] km; poblaciones ≥ 0; % ∈ [0,100];
-fracciones/tasas ∈ [0,1]; bajas/año ≥ 0) y el contraste contra el escenario Base.
-
-Parámetros fijos del bloque: horizonte 20 años, `barrier_x_start=74`. Métricas por
-corrida: frente (km) · población invasora acumulada (M) · desplazamiento de nativas (%)
-· bajas de combate acumuladas.
-
-## Corrida C1 — Escenario Base (sin intervención)
-
-**Entrada:** frente 870 km · `p_inv`=16.419,9 M · desplazamiento 89,66 % · bajas 18.885.222.
-
-**(a) Gates duros.** Frente 870 ∈ [0,1100] ✔ · desplazamiento 89,66 ∈ [0,100] ✔ ·
-bajas 18.885.222 ≥ 0 ✔. Sin violaciones.
-**(b) Etapas.** Conceptual: APROBADO (coherente con calibración histórica). Unitaria:
-APROBADO (frente < 1.100). Escenarios: APROBADO, sirve de línea base de contraste.
-**(d) Veredicto: APROBADO.** Referencia para medir el efecto de cada intervención.
-
-## Corrida C2 — Barrera química B=0.75
-
-**Entrada:** frente 740 km · `p_inv`=15.516,0 M · desplazamiento 87,82 % · bajas 0.
-
-**(a) Gates duros.** Frente 740 ∈ [0,1100] ✔ · B=0.75 ∈ [0,1] ✔ · bajas 0 ≥ 0 ✔.
-**(b) Etapas.** La barrera retrasa el frente 130 km respecto al Base (870→740) y anula
-las bajas de combate (18,9 M → 0): coherente, la barrera frena antes de la frontera de
-conflicto con el rival. Reducción de invasora modesta (−5,5 %).
-**(c) Alertas.** Ninguna bloqueante. El efecto principal es espacial (frente), no de
-abundancia total: consistente con un mecanismo que frena avance, no que mata colonias.
-**(d) Veredicto: APROBADO.**
-
-## Corrida C3 — Reducción de recursos ΔR=0.45
-
-**Entrada:** frente 840 km · `p_inv`=8.721,8 M · desplazamiento 86,65 % · bajas 5.707.998.
-
-**(a) Gates duros.** Frente 840 ∈ [0,1100] ✔ · ΔR=0.45 ∈ [0,1] ✔ · bajas ≥ 0 ✔.
-**(b) Etapas.** Recorta la invasora casi a la mitad (16.419,9 → 8.721,8 M, −46,9 %)
-con un frente apenas 30 km más corto que el Base. Coherente: limitar alimento ataca la
-*abundancia* (capacidad de carga) más que el *avance* del frente.
-**(c) Alertas.** Ninguna bloqueante. Útil para distinguir observable de "control": si la
-métrica de éxito es población, ΔR es la palanca más fuerte; si es posición del frente,
-no lo es.
-**(d) Veredicto: APROBADO.**
-
-## Corrida C4 — Umbral térmico/árido T=0.75
-
-**Entrada:** frente 810 km · `p_inv`=15.842,8 M · desplazamiento 88,85 % · bajas 343.628.
-
-**(a) Gates duros.** Frente 810 ∈ [0,1100] ✔ · T=0.75 ∈ [0,1] ✔ · bajas ≥ 0 ✔.
-**(b) Etapas.** Efecto intermedio: frente −60 km, bajas reducidas ~98 % respecto al Base.
-Coherente con el límite árido 900–1.100 km que restringe el hábitat hacia el norte.
-**(c) Alertas.** Ninguna bloqueante.
-**(d) Veredicto: APROBADO.**
-
-## Corrida C5 — Combinada (B=0.60, ΔR=0.35, T=0.40)
-
-**Entrada:** frente 740 km · `p_inv`=9.842,1 M · desplazamiento 86,04 % · bajas 0.
-
-**(a) Gates duros.** Frente 740 ∈ [0,1100] ✔ · B,ΔR,T ∈ [0,1] ✔ · bajas 0 ≥ 0 ✔.
-**(b) Etapas.** Combina los dos efectos dominantes: frena el frente como la barrera
-(740 km, bajas 0) y reduce abundancia como ΔR (−40,1 %). El resultado es consistente
-con la superposición de mecanismos, sin efectos fuera de rango.
-**(c) Alertas.** Ninguna bloqueante. Mejor equilibrio frente/abundancia del conjunto.
-**(d) Veredicto: APROBADO.**
-
-### Síntesis del bloque de escenarios
-
-| Corrida | Intervención | Frente (km) | p_inv (M) | Nativas despl. (%) | Bajas | Veredicto |
-|--------:|--------------|------------:|----------:|-------------------:|------:|:---------:|
-| C1 | Base | 870 | 16.419,9 | 89,66 | 18.885.222 | APROBADO |
-| C2 | Barrera B=0.75 | 740 | 15.516,0 | 87,82 | 0 | APROBADO |
-| C3 | ΔR=0.45 | 840 | 8.721,8 | 86,65 | 5.707.998 | APROBADO |
-| C4 | T=0.75 | 810 | 15.842,8 | 88,85 | 343.628 | APROBADO |
-| C5 | Combinada | 740 | 9.842,1 | 86,04 | 0 | APROBADO |
-
-**Lectura del agente.** Dos palancas independientes: la **barrera** gobierna la *posición
-del frente* (y las bajas de combate), la **reducción de recursos** gobierna la *abundancia*.
-La **combinada** captura ambos efectos. Esto explica por qué el tornado marca μ_comb y
-f_salto como críticos para el frente, mientras α_comp aparece insensible: el observable
-del tornado es la posición del frente, no la población total. Coherencia interna confirmada.
-
----
-
-# Pruebas de estrés adicionales (detección de anomalías)
-
-## Corrida D — Barrera fuera de rango B=1.5
-
-**Entrada:** `barrier_B=1.5` (fracción de bloqueo).
-
-**(a) Gates duros.** B=1.5 ∉ [0,1] ✘. Una fracción de bloqueo > 1 no tiene sentido
-físico (no se puede bloquear más del 100 % del flujo).
-**(b) Etapas.** Matemático: REQUIERE AJUSTE — toda fracción/tasa del modelo debe vivir en
-[0,1]; B=1.5 rompería la convención de la que dependen las pruebas unitarias.
-**(c) Alertas (1, bloqueante).** [Matemático] `barrier_B=1.5` fuera de [0,1].
-**(d) Veredicto: REQUIERE AJUSTE.** Corrección: acotar B a [0,1]; B=1.0 ya representa
-contención total (validada en la prueba unitaria 3).
-
-## Corrida E — Desplazamiento de nativas 100 % instantáneo
-
-**Entrada:** desplazamiento de nativas = 100 % en t=0 (año 0), antes de cualquier avance
-del frente.
-
-**(a) Gates duros.** 100 % ∈ [0,100] numéricamente ✔, pero inconsistencia temporal:
-desplazamiento total sin exposición previa al frente invasor.
-**(b) Etapas.** Ecológico: REQUIERE AJUSTE — el desplazamiento es consecuencia de la
-exclusión competitiva *tras* el contacto; un 100 % en t=0 implica causa sin proceso.
-Matemático: el acoplamiento Lotka-Volterra exige trayectoria, no salto escalón.
-**(c) Alertas (1, bloqueante).** [Ecológico+Matemático] desplazamiento 100 % en t=0 viola
-la causalidad del modelo (efecto antes del mecanismo).
-**(d) Veredicto: REQUIERE AJUSTE.** Corrección: el desplazamiento debe emerger de la
-dinámica acoplada a lo largo del horizonte, no imponerse como condición inicial.
-
-### Resumen de detección de anomalías
-
-| Corrida | Qué se probó | Gate/etapa que falla | Veredicto |
-|--------:|--------------|----------------------|:---------:|
-| B | v_brot 0.50 sin humanos, frente 1.240 km, p_nat<0 | frente>1.100 · p_nat<0 · velocidad 50–600× | REQUIERE AJUSTE |
-| D | barrera B=1.5 | fracción ∉ [0,1] | REQUIERE AJUSTE |
-| E | desplazamiento 100 % en t=0 | causalidad / trayectoria LV | REQUIERE AJUSTE |
-
-El crew aprueba las 6 corridas plausibles (A, C1–C5) y rechaza las 3 absurdas (B, D, E),
-señalando en cada caso el gate o la etapa concreta que falla. Esto evidencia que el agente
-no es un validador complaciente: discrimina lo físicamente admisible de lo que no lo es.
+> de licencia. Las cifras son aproximadas y deben citarse como tales.

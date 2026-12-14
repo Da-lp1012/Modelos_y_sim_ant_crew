@@ -48,39 +48,49 @@ No hay comando de "inicialización": los archivos viven en el repo y Kiro los ca
 
    ```
    /orquestador-crew
-   Valida este resultado del escenario base: frente 870 km, p_inv 16.419,9 M,
-   desplazamiento nativas CA 89,66 %, bajas/año 18.885.222.
+   Audita el modelo hormigasim (base, semilla 42): al año 100 la extensión es ~901 km
+   (observado ~900), desplazamiento de nativas ~90 %, bajas en frontera ~30 M/año.
+   Escala 12,5 km/patch, corredor 1.400x500 km. Las 14 pruebas V1-V14 pasan. ¿Veredicto
+   y qué mejorarías?
    ```
 
-3. Kiro ejecuta el flujo de los 3 auditores y responde en los 4 bloques:
-   (a) Diagnóstico de consistencia · (b) Validación por etapas · (c) Alertas/anomalías · (d) Veredicto.
+3. Kiro ejecuta el flujo de los 3 auditores y responde en los 5 bloques:
+   (a) Diagnóstico · (b) Validación por etapas · (c) Alertas · (d) Veredicto · (e) Mejoras propuestas.
 
 También puedes invocar un auditor aislado pidiéndolo por su nombre
 (`investigador-ecologico`, `auditor-matematico`, `validador-escenarios`).
+
+El modelo auditado es `hormigasim` (NetLogo 7.0.4): 1 patch = 12,5 km, corredor 1.400×500 km,
+1 tick = 1/30 año, estocástico con semilla fija. La correspondencia completa entre cada
+reserva del crew y la retroalimentación del profesor está en `docs/AUDITORIA-Y-MEJORAS.md`.
 
 ---
 
 ## Prompts de prueba para la sustentación
 
-### Prompt A — debe dar `APROBADO` (datos reales calibrados)
+### Prompt A — debe dar `APROBADO con reservas` (modelo real)
 
 ```
 /orquestador-crew
-Audita la calibración histórica: a 105 años el frente modelo alcanza 870 km frente al
-dato histórico de 900 km, con un desplazamiento de nativas del 95,66 % en la zona
-invadida. Gemación v_brot_frac=0.015 (~150 m/año) + saltos humanos de 30 km cada 3 años.
-Las 4 pruebas unitarias están aprobadas. ¿Veredicto?
+Audita el modelo hormigasim con parámetros base, corrida de una sola semilla (42):
+al año 100 la extensión es ~901 km (observado ~900), desplazamiento de nativas ~90 %,
+bajas en frontera ~30 M/año. Escala 12,5 km/patch. Las 14 pruebas V1-V14 pasan.
+¿Veredicto y qué mejorarías?
 ```
 
-### Prompt B — debe dar `REQUIERE AJUSTE` (dato biológica y físicamente absurdo)
+Esperado: `APROBADO con reservas` + cuatro reservas (nativas poco caracterizadas, expansión
+no reportada, carácter estocástico no evidenciado, falta de réplicas) + bloque (e) con las
+mejoras M1–M4. Esas reservas coinciden con las objeciones O1–O4 del profesor.
+
+### Prompt B — debe dar `REQUIERE AJUSTE` (dato físicamente absurdo)
 
 ```
 /orquestador-crew
-Audita este resultado: subimos la gemación a v_brot_frac=0.50 (~5 km/año) SIN transporte
-humano, y el frente de invasión alcanza 1.240 km a los 30 años, con población nativa
-p_nat = -320 M en la zona de combate. ¿Veredicto?
+Audita este resultado: ponemos los saltos humanos en cero (factor-saltos 0) pero el
+frente igual llega a 1.300 km en 30 años, con población nativa negativa en la costa.
+¿Veredicto?
 ```
 
-El Prompt B debe ser rechazado por tres razones acumuladas: frente 1.240 km > 1.100 km
-(imposible por la malla 110×10 km), `p_nat` negativa (viola no-negatividad / prueba
-unitaria 4) y gemación de ~5 km/año sin humanos (biológicamente absurda para *L. humile*).
+Rechazo por: (i) sin saltos la expansión no puede llegar tan lejos (prueba V12: el budding
+de 0,154 km/año no funda colonias nuevas en 10 años); (ii) población negativa viola la
+no-negatividad y la conservación de agentes (prueba V3).
