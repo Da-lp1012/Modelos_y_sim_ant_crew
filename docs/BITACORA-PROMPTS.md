@@ -1,11 +1,14 @@
-# Bitácora de Ingeniería de Prompts
+# Bitácora de Ingeniería de Prompts — Crew Validador
 
 Documenta cómo evolucionaron los prompts del Agente Validador hasta producir respuestas
 consistentes y rigurosas. Cubre el lineamiento *"mostrar la interacción con el LLM, las
 iteraciones y llegar a respuestas consistentes"*.
 
-> Instrucción para el grupo: reemplacen los textos entre `<...>` con las capturas o
-> transcripciones reales de sus sesiones. Mantengan al menos 3 iteraciones.
+> **Nota de verificación.** Los prompts de sistema definitivos de cada rol **no son una
+> reconstrucción**: están versionados en este repositorio, en `.kiro/steering/` y
+> `.kiro/agents/`. Esta bitácora resume *por qué* evolucionaron hacia esa forma. Para la
+> sustentación, cada integrante debe adjuntar además una **captura real** de su sesión de
+> Kiro ejecutando el crew (ver `docs/GUION-DEMO.md`).
 
 ---
 
@@ -15,48 +18,74 @@ iteraciones y llegar a respuestas consistentes"*.
 > "Valida los resultados de mi modelo de hormigas."
 
 **Problema detectado:** respuesta genérica, sin criterios, sin veredicto. El LLM
-"aprobaba" todo sin verificar cotas. No distinguía etapas.
+"aprobaba" todo sin verificar cotas ni distinguir etapas de construcción del modelo.
 
-**Aprendizaje:** hace falta darle rol, cotas numéricas explícitas y un formato de salida.
+**Aprendizaje:** hace falta darle rol, cotas numéricas explícitas y un formato de salida
+fijo. Sin cotas, un LLM tiende a validar por complacencia.
 
 ---
 
-## Iteración 2 — Añadir rol y cotas
+## Iteración 2 — Añadir rol y cotas duras
 
 **Prompt usado:**
 > "Actúa como auditor de un ABM de invasión. Verifica que el frente esté entre 0 y
 > 1100 km y que las poblaciones sean ≥ 0. Dame un veredicto."
 
-**Mejora:** ya rechazaba frentes imposibles y poblaciones negativas.
-**Problema restante:** no auditaba biología (aceptaba gemación de km/año) ni separaba
-las 4 etapas de construcción. Veredicto inconsistente entre corridas.
+**Mejora:** ya rechazaba frentes imposibles (>1.100 km) y poblaciones negativas.
+**Problema restante:** no auditaba biología (aceptaba gemación de km/año sin humanos) ni
+separaba las 4 etapas de construcción. El veredicto variaba entre corridas.
 
 ---
 
-## Iteración 3 — Separar roles en un crew + formato fijo
+## Iteración 3 — Separar roles en un crew + formato fijo (versión final)
 
-**Cambio:** se dividió el agente en 3 auditores (ecológico, matemático, escenarios) con
-un orquestador, cada uno con sus cotas, y se fijó el formato de salida en 4 bloques
-(a–d) con veredicto `APROBADO` / `REQUIERE AJUSTE`.
+**Cambio:** se dividió el agente en 3 auditores con un orquestador, cada uno con sus
+cotas, y se fijó el formato de salida en 4 bloques (a–d) con veredicto `APROBADO` /
+`REQUIERE AJUSTE`. **Estos son los prompts de sistema reales del repositorio:**
+
+- **Orquestador** (`.kiro/steering/00-orquestador-crew.md`): normaliza la entrada →
+  aplica gates duros (frente ∈ [0,1100], poblaciones ≥ 0, % ∈ [0,100], fracciones/tasas
+  ∈ [0,1], bajas/año ≥ 0) → delega a los 3 auditores → consolida (APROBADO solo si los
+  tres aprueban) → emite los 4 bloques.
+- **Investigador Ecológico** (`.kiro/steering/01-...`): cota dura "gemación en km/año sin
+  transporte humano es biológicamente absurda"; checklist de 5 puntos (velocidad, saltos
+  humanos, agresión entre supercolonias, desplazamiento de nativas, freno árido).
+- **Auditor Matemático** (`.kiro/steering/02-...`): 110×10 km = 1.100 km; no-negatividad;
+  fracciones en [0,1]; α_comp > 1; las 4 pruebas unitarias; detección de contradicción
+  (p. ej. "la prueba 4 pasa" pero p_nat < 0).
+- **Validador de Escenarios** (`.kiro/steering/03-...`): recálculo del error 3,33 %;
+  monotonía (toda intervención deja frente ≤ 870 km); bajas = 0 ⇒ frontera no alcanzada;
+  reserva sobre el observable del tornado para α_comp.
 
 **Resultado:** respuestas consistentes y reproducibles; cada anomalía queda atribuida a
-un auditor y citada contra su cota o ley. Esta es la versión final del repositorio.
+un auditor y citada contra su cota o ley. **Esta es la versión del repositorio.**
 
 ---
 
-## Iteración 4 — Prueba de estrés (validación del rechazo)
+## Iteración 4 — Pruebas de estrés (validación del rechazo)
 
-**Prompt usado:** `v_brot_frac=0.50` sin transporte humano, frente 1.240 km, `p_nat=-320 M`.
-**Resultado:** `REQUIERE AJUSTE` con 3 anomalías citadas (ver `docs/GUION-DEMO.md`).
-Confirma que el agente no solo aprueba, también rechaza con justificación.
+Para comprobar que el crew no aprueba por defecto, se le sometieron entradas inválidas.
+Resultados reales documentados en `docs/EVIDENCIA-CORRIDAS.md`:
+
+- **B:** `v_brot_frac=0.50` sin humanos, frente 1.240 km, `p_nat=-320 M` → `REQUIERE
+  AJUSTE`, 3 anomalías citadas.
+- **D:** barrera `B=1.5` (fracción > 1) → `REQUIERE AJUSTE`.
+- **E:** desplazamiento 100 % en t=0 (viola causalidad) → `REQUIERE AJUSTE`.
+
+Confirma que el agente rechaza con justificación numérica/ecológica, no solo nombra el
+error.
 
 ---
 
 ## Resumen de la evolución
 
-| Iteración | Qué faltaba | Qué se añadió |
-|-----------|-------------|---------------|
-| 1 | Todo | — |
-| 2 | Biología, etapas, consistencia | Rol + cotas numéricas |
-| 3 | Consistencia entre corridas | Crew de 3 roles + formato fijo |
-| 4 | Evidencia de rechazo | Prueba de estrés documentada |
+| Iteración | Qué faltaba | Qué se añadió | Evidencia en repo |
+|-----------|-------------|---------------|-------------------|
+| 1 | Todo | — | — |
+| 2 | Biología, etapas, consistencia | Rol + cotas numéricas duras | — |
+| 3 | Consistencia entre corridas | Crew de 3 roles + formato fijo (a–d) | `.kiro/steering/`, `.kiro/agents/` |
+| 4 | Evidencia de rechazo | 3 pruebas de estrés documentadas | `docs/EVIDENCIA-CORRIDAS.md` |
+
+> **Pendiente del grupo:** adjuntar capturas reales de las sesiones de Kiro (una por
+> integrante) donde se vea el chat ejecutando `/orquestador-crew`. Eso cierra el
+> lineamiento "mostrar la interacción con el LLM" con evidencia de primera mano.
