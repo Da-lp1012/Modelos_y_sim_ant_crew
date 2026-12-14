@@ -110,3 +110,66 @@ agente puede detectar errores del modelo; un calculador no podría detectar los 
 > "El agente no calcula porque un LLM no es un motor de simulación; lo definimos validador
 > porque validar es precisamente donde la IA es fiable y aporta: contrasta, cita y detecta
 > incoherencias, sin inventar los números."
+
+
+---
+
+# Respuesta a la pregunta del profesor: ¿Cómo validar al agente validador?
+
+**Pregunta:** *"¿Cómo validan el agente validador?"* (el problema de "¿quién vigila al
+vigilante?": si el agente valida el modelo, ¿qué nos asegura que el agente está bien?)
+
+## Respuesta corta (lo que dices en voz alta)
+
+> "Lo validamos igual que se valida cualquier instrumento de medición: **dándole casos con
+> respuesta conocida y viendo si acierta.** No le creemos porque sí. Hicimos tres cosas:
+> primero, le dimos **datos absurdos a propósito** (un frente imposible, una población
+> negativa, una eficacia mayor que 1) y verificamos que los **rechaza** citando la regla que
+> se viola; segundo, le dimos el **caso bueno conocido** (nuestra calibración histórica) y
+> verificamos que lo **aprueba**; tercero, comprobamos **consistencia**: repetimos la misma
+> consulta en sesiones nuevas y el veredicto no cambia. Un validador que aprueba lo correcto,
+> rechaza lo imposible y es consistente, está calibrado."
+
+## Respaldo: cuatro formas concretas en que validamos al validador (con evidencia en el repo)
+
+**1. Casos con veredicto conocido (como un test de laboratorio).** Un instrumento se calibra
+con patrones de referencia. Igual el agente:
+- **Casos que DEBE rechazar** (`docs/EVIDENCIA-CORRIDAS.md`, corridas B, C, D): frente de
+  1.300 km sin saltos, población negativa, eficacia 1.4, extensión 1.600 km. El agente los
+  rechaza citando la prueba o la cota concreta (V12, no-negatividad V3, fracción ∉ [0,1],
+  dominio ≤ 1.400 km). Si aprobara uno de estos, el validador estaría roto.
+- **Caso que DEBE aprobar** (corrida A): la calibración histórica real (~901 km vs ~900).
+  El agente la aprueba con reservas. Acierta el positivo.
+- Esto es, literalmente, probar al validador con **falsos conocidos y verdaderos conocidos**:
+  su tabla de aciertos es su validación.
+
+**2. Sus criterios NO son opinión del LLM: son cotas verificables por nosotros.** El agente
+no inventa los umbrales; aplica reglas que cualquiera puede comprobar a mano:
+- cotas físicas (extensión ∈ [0,1400] km, poblaciones ≥ 0, fracciones ∈ [0,1]);
+- las 14 pruebas V1–V14, que corren DENTRO de NetLogo, no en el LLM;
+- fuentes ecológicas citadas que el grupo verificó en el artículo original.
+Como los criterios son externos y comprobables, podemos auditar al auditor: revisamos si
+aplicó bien la regla. El veredicto es trazable, no un "porque la IA lo dice".
+
+**3. Prueba de consistencia (reproducibilidad del juicio).** Repetimos la misma consulta en
+**sesiones nuevas** y comparamos: el veredicto (APROBADO / REQUIERE AJUSTE) y las alertas se
+mantienen, aunque la redacción cambie. Un validador cuyo veredicto fluctúa al azar no es
+fiable; el nuestro es estable. (Documentado en `docs/BITACORA-PROMPTS.md`.)
+
+**4. Separación en tres roles con veredicto consolidado.** Al dividir el juicio en tres
+auditores independientes (ecológico, matemático, escenarios) con reglas distintas, un error
+de uno no contamina a los otros, y el orquestador exige acuerdo. Es un control cruzado: tres
+criterios en vez de uno reducen el riesgo de un fallo silencioso.
+
+## El límite honesto (dilo tú, antes de que lo diga el profe)
+
+> "Ningún validador se valida a sí mismo del todo: por eso el juicio final es nuestro. El
+> agente es una **primera línea** que detecta incoherencias y nos ahorra trabajo, pero la
+> decisión la toma el grupo verificando sus criterios. La validación del agente no es 'confiar
+> en la IA', es 'comprobar que la IA aplica reglas que nosotros podemos verificar'."
+
+## Frase de bolsillo (para cerrar)
+
+> "Al validador lo validamos con casos de respuesta conocida: aprueba lo correcto, rechaza lo
+> imposible y es consistente entre sesiones. Y sus criterios son cotas que nosotros podemos
+> comprobar a mano, no opiniones del modelo."
