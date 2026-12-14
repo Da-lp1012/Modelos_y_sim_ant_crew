@@ -1,13 +1,12 @@
 # Validación por Agente de IA del modelo `AntInvasionABM`
 
 **Asignatura:** Modelos y Simulación · Universidad Nacional de Colombia — Sede Medellín
-**Grupo 4** · Integrantes: `<nombres del Grupo 4>`
+**Grupo 4** · Integrantes: David Esteban Raigosa Socha · David Santiago Vargas Parra · Juan Pablo Lozano Matoma · Juan Sebastián Díaz Aguirre
 **Fecha:** 14 de diciembre de 2026 · **Repositorio del Agente:** https://github.com/Da-lp1012/Modelos_y_sim_ant_crew
 
-> Documento de entrega (Moodle). **Máximo 6 páginas.** El único campo pendiente es
-> `<nombres del Grupo 4>`; todo lo demás está redactado con los resultados reales de la
-> validación. Si el informe excede 6 páginas al maquetarlo, mover los Anexos a un archivo
-> aparte (el profe los acepta como material complementario del repositorio).
+> Documento de entrega (Moodle). **Máximo 6 páginas.** Redactado con los resultados reales
+> de la validación. Si el informe excede 6 páginas al maquetarlo, mover los Anexos a un
+> archivo aparte (el profe los acepta como material complementario del repositorio).
 
 ---
 
