@@ -25,7 +25,13 @@ estocástico?; **(O4)** replicabilidad incierta.
 
 ---
 
-## 1. Corrida de auditoría del Crew sobre el modelo real
+> **Los dos modelos del proyecto.** El Grupo 4 presenta **dos modelos**: (1) uno
+> **determinista** (Python/Colab, malla 110×20, base del barrido masivo de 1.000 corridas) y
+> (2) uno **estocástico** (NetLogo `hormigasim`, corredor 1.400×500 km). El crew valida
+> ambos. Esta auditoría se centra en el NetLogo porque es donde se concentran las
+> objeciones del profesor; el determinista aporta la exploración sistemática de parámetros.
+
+## 1. Corrida de auditoría del Crew sobre el modelo NetLogo
 
 **Entrada auditada:** modelo `hormigasim` con sus parámetros base, corrida única semilla 42,
 escala 12,5 km/patch, corredor 1.400×500 km, horizonte 120 años, 14 pruebas V1–V14.
@@ -44,11 +50,12 @@ con una sola semilla.
    incompleta (coincide con **O2**). **Reserva:** el motor de la expansión (saltos humanos)
    existe en el código pero no se *reporta* de forma que se entienda (coincide con **O1**).
 2. **Verificación unitaria → [Matemático]: APROBADO.** Las 14 pruebas V1–V14 son coherentes.
-   Consistencia dimensional correcta (V13). **Hallazgo clave:** el modelo **sí es
-   estocástico** (`random-exponential`, combate probabilístico); V1 solo fija la semilla
-   para reproducibilidad y V2 confirma variabilidad entre semillas. La premisa NO es
-   determinista (responde a **O3**), pero el equipo lo **reportaba** con una sola semilla,
-   lo que da la *impresión* de determinismo.
+   Consistencia dimensional correcta (V13). **Hallazgo clave:** el proyecto tiene dos
+   modelos. El de NetLogo (`hormigasim`) **es estocástico** (`random-exponential`, combate
+   probabilístico); V1 solo fija la semilla para reproducibilidad y V2 confirma variabilidad
+   entre semillas. Esto incorpora la perspectiva estocástica que pide **O3**; el modelo
+   determinista (Colab) se conserva para el barrido de parámetros. El equipo reportaba el
+   NetLogo con una sola semilla, lo que ocultaba su carácter estocástico.
 3. **Validación histórica (año 100) → [Escenarios]: APROBADO con reserva.** Extensión ≈901 km
    vs ~900 km observado (error < 2 %); desplazamiento ≈90 %; bajas ≈30 M (calibrado).
    **Reserva:** reportado con una sola semilla, sin intervalo de confianza (coincide con **O4**).
@@ -79,7 +86,7 @@ Ver §2. Cada reserva (R1–R4) se mapea a una mejora accionable del modelo.
 | M1 | O3, O4 | R3, R4 | **Réplicas estocásticas + intervalos de confianza:** reporter y experimento que corren ≥10 semillas y reportan media ± IC. | Nuevo experimento `validacion-replicas` (semillas 101–110) y reporter `reporte-replicas`. |
 | M2 | O1 | R2 | **Descomposición del avance del frente:** contadores que separan km ganados por brotación vs. por saltos humanos, para que la expansión rápida se *vea*. | Reporters `km-por-brotes` / `km-por-saltos` y su cociente. |
 | M3 | O2 | R1 | **Caracterización de nativas:** dar a las nativas ≥2 gremios con tolerancia a aridez distinta, en vez de un bloque homogéneo. | Prueba de que persisten gremios distintos tras la invasión. |
-| M4 | O3 | R3 | **Documentar explícitamente la naturaleza estocástica** en cabecera y en la salida de validación, distinguiendo "reproducible" de "determinista". | Texto en `reporte-validacion` que imprime nº de réplicas y IC. |
+| M4 | O3 | R3 | **Documentar explícitamente la naturaleza estocástica del NetLogo** en cabecera y en la salida de validación, distinguiendo "reproducible" de "determinista", y aclarando que el modelo determinista (Colab) coexiste para el barrido. | Texto en `reporte-validacion` que imprime nº de réplicas y IC. |
 
 Las implementaciones de M1, M2 y M4 (código NetLogo listo para pegar) están en
 `docs/MEJORAS-NETLOGO.md`. M3 se entrega como propuesta de diseño (requiere decisión del

@@ -12,14 +12,15 @@
 
 ## 1. Problema, modelo y punto de partida (¾ página)
 
-`AntInvasionABM` (`hormigasim`, NetLogo 7.0.4) es un modelo basado en agentes,
-espacialmente explícito, de la invasión de la hormiga argentina *Linepithema humile* en la
-costa de California y el norte de México. El mundo es un **corredor de 1.400 × 500 km**
-(1 patch = 12,5 km); cada tick equivale a **1/30 de año** (~12 días); cada agente es un
-superindividuo de 370.000 obreras. El modelo acopla crecimiento logístico con competencia,
-dispersión por brotación (budding) y **saltos de larga distancia asistidos por humanos**,
-combate entre supercolonias y tres intervenciones de control. Es **estocástico** (saltos
-exponenciales, combate probabilístico) y **reproducible bajo semilla fija**.
+El proyecto trabaja con **dos modelos** complementarios de la invasión de la hormiga
+argentina *Linepithema humile*: (1) un **modelo determinista** (Python/Colab, malla 110×20
+celdas, 1.100×200 km) que sirve de base para el **barrido masivo de 1.000 corridas** de
+parámetros; y (2) un **modelo estocástico** en NetLogo, `hormigasim` (NetLogo 7.0.4), con un
+**corredor de 1.400 × 500 km** (1 patch = 12,5 km, 1 tick = 1/30 año, superindividuos de
+370.000 obreras). El NetLogo acopla crecimiento logístico con competencia, dispersión por
+brotación (budding) y **saltos de larga distancia asistidos por humanos**, combate entre
+supercolonias e intervenciones de control; es **estocástico** (saltos exponenciales, combate
+probabilístico) y **reproducible bajo semilla fija**. El Crew de Validación audita ambos.
 
 **Punto de partida.** La tercera entrega obtuvo **3,7/5** con cuatro observaciones del
 docente: **(O1)** no se entiende la expansión rápida de la especie; **(O2)** caracterización
@@ -127,9 +128,12 @@ que no lo es; no aprueba por complacencia. Evidencia completa en `docs/EVIDENCIA
 1. **El crew mejoró el modelo de forma trazable.** Las cuatro objeciones del docente fueron
    redescubiertas de manera independiente por el agente y convertidas en mejoras concretas
    (M1–M4) con criterio de verificación. El antes/después es demostrable en vivo.
-2. **El modelo no era determinista, sino estocástico mal presentado.** La objeción O3 era, en
-   el fondo, un problema de *presentación*: el modelo ya usaba aleatoriedad; faltaba
-   declararlo y reportar réplicas. M1 y M4 lo resuelven.
+2. **El proyecto tiene dos modelos complementarios.** El determinista (Python/Colab)
+   sostiene el barrido masivo de parámetros; el NetLogo (`hormigasim`) aporta la dinámica
+   estocástica (saltos exponenciales, combate probabilístico). La objeción O3 se responde
+   incorporando la perspectiva estocástica con el NetLogo y reportándola con réplicas; el
+   determinista se conserva porque permite explorar el espacio de parámetros de forma
+   reproducible. M1 y M4 cierran la parte estocástica.
 3. **La expansión rápida ya estaba modelada; faltaba explicarla.** Los saltos humanos eran el
    motor desde la tercera entrega; M2 lo hace visible con un número.
 4. **La IA generativa como copiloto, no como reemplazo.** El agente ejecutó la verificación y
