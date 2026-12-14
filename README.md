@@ -54,7 +54,7 @@ auditoría → mejora en `docs/AUDITORIA-Y-MEJORAS.md`.
 │   │   ├── auditor-matematico.md
 │   │   └── validador-escenarios.md
 │   └── steering/                      roles + reglas + orquestador
-│       ├── 00-orquestador-crew.md     coordinador  (/orquestador-crew)
+│       ├── 00-orquestador-crew.md     coordinador  (#00-orquestador-crew)
 │       ├── 01-investigador-ecologico.md
 │       ├── 02-auditor-matematico.md
 │       └── 03-validador-escenarios.md
@@ -74,10 +74,14 @@ auditoría → mejora en `docs/AUDITORIA-Y-MEJORAS.md`.
 En una sesión de Kiro abierta sobre este repositorio:
 
 ```
-/orquestador-crew
+#00-orquestador-crew
 Audita el modelo hormigasim (base, semilla 42): extensión al año 100 ~901 km,
 desplazamiento ~90 %, bajas ~30 M/año, 14 pruebas V1-V14 pasan. ¿Veredicto y mejoras?
 ```
 
 El crew responde en 5 bloques: **(a) Diagnóstico · (b) Validación por etapas · (c)
 Alertas · (d) Veredicto · (e) Mejoras propuestas**. Ver `docs/GUION-DEMO.md` para la demo.
+
+> El `#` referencia un steering manual por **nombre de archivo** (`#00-orquestador-crew`),
+> no con `/`. En **Kiro Web** los custom agents de `.kiro/agents/` se usan como sub-agentes
+> (no como agente principal de la sesión): carga el orquestador con `#` y deja que delegue.

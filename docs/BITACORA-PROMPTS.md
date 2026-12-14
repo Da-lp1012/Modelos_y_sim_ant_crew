@@ -100,5 +100,5 @@ error.
 | 5 | Evidencia de rechazo | 3 pruebas de estrés documentadas | `docs/EVIDENCIA-CORRIDAS.md` |
 
 > **Pendiente del grupo:** adjuntar capturas reales de las sesiones de Kiro (una por
-> integrante) donde se vea el chat ejecutando `/orquestador-crew`. Eso cierra el
+> integrante) donde se vea el chat ejecutando `#00-orquestador-crew`. Eso cierra el
 > lineamiento "mostrar la interacción con el LLM" con evidencia de primera mano.
