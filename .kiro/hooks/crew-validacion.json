@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Crew de Validacion AntInvasionABM",
+      "trigger": "UserPromptSubmit",
+      "matcher": "(?i)(valida|aud[ií]ta|prueba de estr[eé]s|orquestador-crew|veredicto)",
+      "action": {
+        "type": "agent",
+        "prompt": "El usuario solicita una validación del modelo AntInvasionABM. Actúa como ORQUESTADOR del Crew de Validación siguiendo .kiro/steering/00-orquestador-crew.md: (1) normaliza la entrada, (2) aplica los gates duros de cordura (frente en [0,1100] km, poblaciones >=0, % en [0,100], fracciones/tasas en [0,1], bajas/año >=0), (3) delega la auditoría a los tres roles (investigador-ecologico, auditor-matematico, validador-escenarios), (4) consolida y (5) RESPONDE SIEMPRE en los 4 bloques estándar: (a) Diagnóstico de consistencia, (b) Validación por etapas, (c) Alertas/anomalías y (d) Veredicto (APROBADO / REQUIERE AJUSTE). El veredicto global es APROBADO solo si los tres sub-veredictos son APROBADO y ningún gate duro falla."
+      }
+    }
+  ]
+}
