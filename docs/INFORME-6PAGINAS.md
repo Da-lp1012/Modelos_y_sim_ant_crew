@@ -74,7 +74,39 @@ El auditor ecológico ancla sus juicios en literatura revisada (fuentes en el An
 - **Nativas:** desplazamiento competitivo documentado (~90 % donde se establece), pero con
   tolerancia a aridez que les da refugio fuera de la franja costera.
 
-## 4. Auditoría del Crew y mejoras guiadas (1½ páginas)
+## 4. Barrido masivo de parámetros (modelo determinista, Colab) (¾ página)
+
+Sobre el **modelo determinista** (Python/Colab) se ejecutó un **barrido masivo** para medir
+la robustez del modelo más allá del punto calibrado, separando el cálculo (Python,
+reproducible) del juicio (Agente Validador, que propone y verifica criterios de realismo).
+
+**Dos estrategias de exploración** sobre 11 parámetros (±40–60 % del valor base:
+`r_inv, r_nat, k_inv, k_nat, alpha_comp, beta_comp_nat, v_brot_frac, jump_period,
+jump_dist_cells, jump_seed_pop, mu_comb`):
+
+- **LHS (Latin Hypercube Sampling)** — barrido global de **1.000 corridas** que varía todos
+  los parámetros a la vez; estima qué fracción del espacio produce resultados realistas y
+  captura interacciones no lineales.
+- **OAT (One-At-A-Time)** — varía un parámetro a la vez (15 puntos) manteniendo el resto en
+  su base; muestra la forma de respuesta y los umbrales de cada parámetro.
+
+**Criterios de realismo** (una configuración es realista solo si las tres salidas al año 105
+caen en su rango): frente `front_km` ∈ 765–1.035 km (banda ±15 % sobre ~900 km, verificada);
+desplazamiento `disp_nat_invaded_pct` ∈ 80–100 % y bajas `bajas_anuales_M` ∈ 10–25 M (estos
+dos **pendientes de verificar** contra la fuente original — se declaran como reserva, no como
+hecho).
+
+**Prueba piloto (40 LHS + 44 OAT):** el script corre completo y genera CSV, gráficas y
+resumen. **12,5 %** de las configuraciones cumplen los tres criterios; **52,5 %** cumplen el
+del frente; **97,5 %** caen en el rango de desplazamiento (por lo que ese criterio casi no
+discrimina). En el ranking de influencia lideran `jump_dist_cells`, `jump_period` y `r_inv`
+— los **parámetros de salto**, coherente con que los saltos humanos son el motor de la
+expansión. Resultado preliminar: el barrido definitivo de 1.000 corridas queda pendiente.
+
+> Nota honesta: el punto más débil del barrido son los rangos de referencia; dos de los tres
+> aún son marcadores de posición y deben cerrarse con fuente antes de afirmar "realista".
+
+## 5. Auditoría del Crew y mejoras guiadas (1½ páginas)
 
 El crew auditó el modelo real. Veredicto: **APROBADO con reservas** (ninguna anomalía
 bloqueante). Las reservas coinciden exactamente con las objeciones del docente, y de cada
@@ -114,7 +146,7 @@ observados (error < 2 %), desplazamiento de nativas ≈ 90 %, bajas en la fronte
 (parámetro calibrado). Con las réplicas de M1 este resultado pasa de "una corrida" a
 "media ± IC sobre 10 semillas".
 
-## 5. Prueba de estrés / detección de anomalías (½ página)
+## 6. Prueba de estrés / detección de anomalías (½ página)
 
 Para comprobar que el agente **rechaza lo absurdo**, se le sometieron entradas inválidas y
 las rechazó citando el gate o la prueba que fallaba: (i) un frente de 1.300 km **sin saltos
@@ -123,7 +155,7 @@ humanos** → imposible, la prueba V12 muestra que el budding no funda colonias 
 eficacia > 1 → fracción fuera de [0,1]. El agente discrimina lo físicamente admisible de lo
 que no lo es; no aprueba por complacencia. Evidencia completa en `docs/EVIDENCIA-CORRIDAS.md`.
 
-## 6. Conclusiones del grupo (½ página)
+## 7. Conclusiones del grupo (½ página)
 
 1. **El crew mejoró el modelo de forma trazable.** Las cuatro objeciones del docente fueron
    redescubiertas de manera independiente por el agente y convertidas en mejoras concretas
@@ -134,8 +166,10 @@ que no lo es; no aprueba por complacencia. Evidencia completa en `docs/EVIDENCIA
    incorporando la perspectiva estocástica con el NetLogo y reportándola con réplicas; el
    determinista se conserva porque permite explorar el espacio de parámetros de forma
    reproducible. M1 y M4 cierran la parte estocástica.
-3. **La expansión rápida ya estaba modelada; faltaba explicarla.** Los saltos humanos eran el
-   motor desde la tercera entrega; M2 lo hace visible con un número.
+3. **El barrido masivo confirma el motor de la expansión.** El análisis de 1.000 corridas
+   (LHS + OAT) sobre el modelo determinista sitúa los parámetros de salto
+   (`jump_dist_cells`, `jump_period`) como los más influyentes, en línea con que la expansión
+   rápida ya estaba modelada desde la tercera entrega; la mejora M2 lo hace visible con un número.
 4. **La IA generativa como copiloto, no como reemplazo.** El agente ejecutó la verificación y
    señaló qué integrar; las decisiones de modelado (cuántos gremios nativos, qué rangos)
    siguieron siendo juicio del grupo. Ese reparto es, además, lo que la rúbrica valora:

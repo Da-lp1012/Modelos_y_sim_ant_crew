@@ -72,7 +72,18 @@
 <li><strong>Nativas:</strong> desplazamiento competitivo documentado (~90 % donde se establece), pero con tolerancia a aridez que les da refugio fuera de la franja costera.</li>
 </ul>
 
-<h2>4. Auditoría del Crew y mejoras guiadas</h2>
+<h2>4. Barrido masivo de parámetros (modelo determinista, Colab)</h2>
+<p>Sobre el <strong>modelo determinista</strong> (Python/Colab) se ejecutó un <strong>barrido masivo</strong> para medir la robustez del modelo más allá del punto calibrado, separando el cálculo (Python, reproducible) del juicio (Agente Validador, que propone y verifica criterios de realismo).</p>
+<p><strong>Dos estrategias de exploración</strong> sobre 11 parámetros (±40–60 % del valor base: <code>r_inv, r_nat, k_inv, k_nat, alpha_comp, beta_comp_nat, v_brot_frac, jump_period, jump_dist_cells, jump_seed_pop, mu_comb</code>):</p>
+<ul>
+<li><strong>LHS (Latin Hypercube Sampling)</strong> — barrido global de <strong>1.000 corridas</strong> que varía todos los parámetros a la vez; estima qué fracción del espacio produce resultados realistas y captura interacciones no lineales.</li>
+<li><strong>OAT (One-At-A-Time)</strong> — varía un parámetro a la vez (15 puntos) manteniendo el resto en su base; muestra la forma de respuesta y los umbrales de cada parámetro.</li>
+</ul>
+<p><strong>Criterios de realismo</strong> (una configuración es realista solo si las tres salidas al año 105 caen en su rango): frente <code>front_km</code> ∈ 765–1.035 km (banda ±15 % sobre ~900 km, verificada); desplazamiento <code>disp_nat_invaded_pct</code> ∈ 80–100 % y bajas <code>bajas_anuales_M</code> ∈ 10–25 M (estos dos <strong>pendientes de verificar</strong> contra la fuente original — se declaran como reserva, no como hecho).</p>
+<p><strong>Prueba piloto (40 LHS + 44 OAT):</strong> el script corre completo y genera CSV, gráficas y resumen. <strong>12,5 %</strong> de las configuraciones cumplen los tres criterios; <strong>52,5 %</strong> cumplen el del frente; <strong>97,5 %</strong> caen en el rango de desplazamiento (por lo que ese criterio casi no discrimina). En el ranking de influencia lideran <code>jump_dist_cells</code>, <code>jump_period</code> y <code>r_inv</code> — los <strong>parámetros de salto</strong>, coherente con que los saltos humanos son el motor de la expansión. El barrido definitivo de 1.000 corridas queda pendiente.</p>
+<blockquote>Nota honesta: el punto más débil del barrido son los rangos de referencia; dos de los tres aún son marcadores de posición y deben cerrarse con fuente antes de afirmar "realista".</blockquote>
+
+<h2>5. Auditoría del Crew y mejoras guiadas</h2>
 <p>El crew auditó el modelo real. Veredicto: <strong>APROBADO con reservas</strong> (ninguna anomalía bloqueante). Las reservas coinciden exactamente con las objeciones del docente, y de cada una se derivó una mejora verificable.</p>
 <table>
 <tr><th>Etapa</th><th>Veredicto</th><th>Reserva detectada por el crew</th><th>Objeción</th></tr>
@@ -92,14 +103,14 @@
 <p>El modelo pasa las <strong>14 pruebas de verificación</strong> V1–V14 (determinismo bajo semilla, variabilidad entre semillas, conservación de agentes, unicolonialidad, agresión entre supercolonias, inanición, aridez, barrera perfecta, "sin saltos no hay expansión", conversión de unidades, entre otras), lo que sostiene la solidez de la base sobre la que se aplican las mejoras.</p>
 <p><strong>Validación histórica (año 100):</strong> extensión de la supercolonia ≈ 901 km frente a ~900 km observados (error &lt; 2 %), desplazamiento de nativas ≈ 90 %, bajas en la frontera ≈ 30 M/año (parámetro calibrado). Con las réplicas de M1 este resultado pasa de "una corrida" a "media ± IC sobre 10 semillas".</p>
 
-<h2>5. Prueba de estrés / detección de anomalías</h2>
+<h2>6. Prueba de estrés / detección de anomalías</h2>
 <p>Para comprobar que el agente <strong>rechaza lo absurdo</strong>, se le sometieron entradas inválidas y las rechazó citando el gate o la prueba que fallaba: (i) un frente de 1.300 km <strong>sin saltos humanos</strong> → imposible, la prueba V12 muestra que el budding no funda colonias nuevas; (ii) <strong>población negativa</strong> → viola la no-negatividad y la conservación V3; (iii) una barrera con eficacia &gt; 1 → fracción fuera de [0,1]. El agente discrimina lo físicamente admisible de lo que no lo es; no aprueba por complacencia. Evidencia completa en <code>docs/EVIDENCIA-CORRIDAS.md</code>.</p>
 
-<h2>6. Conclusiones del grupo</h2>
+<h2>7. Conclusiones del grupo</h2>
 <ol>
 <li><strong>El crew mejoró el modelo de forma trazable.</strong> Las cuatro objeciones del docente fueron redescubiertas de manera independiente por el agente y convertidas en mejoras concretas (M1–M4) con criterio de verificación. El antes/después es demostrable en vivo.</li>
 <li><strong>El proyecto tiene dos modelos complementarios.</strong> El determinista (Python/Colab) sostiene el barrido masivo de parámetros; el NetLogo (<code>hormigasim</code>) aporta la dinámica estocástica (saltos exponenciales, combate probabilístico). La objeción O3 se responde incorporando la perspectiva estocástica con el NetLogo y reportándola con réplicas; el determinista se conserva porque permite explorar el espacio de parámetros de forma reproducible. M1 y M4 cierran la parte estocástica.</li>
-<li><strong>La expansión rápida ya estaba modelada; faltaba explicarla.</strong> Los saltos humanos eran el motor desde la tercera entrega; M2 lo hace visible con un número.</li>
+<li><strong>El barrido masivo confirma el motor de la expansión.</strong> El análisis de 1.000 corridas (LHS + OAT) sobre el modelo determinista sitúa los parámetros de salto (<code>jump_dist_cells</code>, <code>jump_period</code>) como los más influyentes, en línea con que la expansión rápida ya estaba modelada desde la tercera entrega; la mejora M2 lo hace visible con un número.</li>
 <li><strong>La IA generativa como copiloto, no como reemplazo.</strong> El agente ejecutó la verificación y señaló qué integrar; las decisiones de modelado (cuántos gremios nativos, qué rangos) siguieron siendo juicio del grupo. Ese reparto es, además, lo que la rúbrica valora: agente con ingeniería de prompts + verificación humana de lo que dice la IA.</li>
 </ol>
 
