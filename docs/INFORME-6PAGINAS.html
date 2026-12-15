@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Informe 6 páginas — Validación con Agente de IA — Grupo 4 UNAL</title>
+<style>
+  @page { size: A4; margin: 1.8cm 2cm; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    font-family: "Segoe UI", Calibri, Arial, sans-serif;
+    font-size: 10.3pt; line-height: 1.38; color: #1a1a1a;
+    max-width: 780px; margin: 0 auto; padding: 24px;
+  }
+  h1 { font-size: 16pt; color: #5b21b6; margin: 0 0 4px; line-height: 1.2; }
+  h2 { font-size: 12pt; color: #6d28d9; border-bottom: 1.5px solid #ddd6fe;
+       padding-bottom: 2px; margin: 16px 0 6px; }
+  h3 { font-size: 10.6pt; color: #4338ca; margin: 12px 0 4px; }
+  p { margin: 5px 0; text-align: justify; }
+  ul { margin: 5px 0; padding-left: 20px; }
+  li { margin: 3px 0; }
+  code { font-family: Consolas, "Courier New", monospace; background: #f3f4f6;
+         padding: 0 3px; border-radius: 3px; font-size: 9pt; }
+  pre { background: #0f172a; color: #e2e8f0; padding: 10px 12px; border-radius: 6px;
+        font-family: Consolas, monospace; font-size: 8.3pt; line-height: 1.3;
+        overflow-x: auto; white-space: pre; }
+  blockquote { background: #faf5ff; border-left: 3px solid #a78bfa; margin: 8px 0;
+               padding: 6px 12px; color: #4b5563; font-size: 9.4pt; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 9pt; }
+  th, td { border: 1px solid #d1d5db; padding: 4px 7px; text-align: left; vertical-align: top; }
+  th { background: #ede9fe; color: #4c1d95; }
+  .meta { font-size: 9.4pt; color: #374151; margin: 2px 0; }
+  .meta a { color: #6d28d9; }
+  hr { border: none; border-top: 1px solid #e5e7eb; margin: 14px 0; }
+  strong { color: #111; }
+</style>
+</head>
+<body>
+
+<h1>Validación y mejora del modelo <code>AntInvasionABM</code> mediante un Crew de Agentes de IA</h1>
+<p class="meta"><strong>Asignatura:</strong> Modelos y Simulación · Universidad Nacional de Colombia — Sede Medellín</p>
+<p class="meta"><strong>Grupo 4</strong> · Integrantes: David Esteban Raigosa Socha · David Santiago Vargas Parra · Juan Pablo Lozano Matoma · Juan Sebastián Díaz Aguirre</p>
+<p class="meta"><strong>Fecha:</strong> 14 de diciembre de 2026 · <strong>Repositorio del Agente:</strong> <a href="https://github.com/Da-lp1012/Modelos_y_sim_ant_crew">github.com/Da-lp1012/Modelos_y_sim_ant_crew</a></p>
+
+<blockquote>Documento de entrega (Moodle). <strong>Máximo 6 páginas.</strong> Los números del modelo provienen de la simulación NetLogo <code>hormigasim</code> corrida por el Grupo 4; donde se indica "1 semilla" o "réplicas", se señala su alcance estadístico.</blockquote>
+
+<hr>
+
+<h2>1. Problema, modelo y punto de partida</h2>
+<p>El proyecto trabaja con <strong>dos modelos</strong> complementarios de la invasión de la hormiga argentina <em>Linepithema humile</em>: (1) un <strong>modelo determinista</strong> (Python/Colab, malla 110×20 celdas, 1.100×200 km) que sirve de base para el <strong>barrido masivo de 1.000 corridas</strong> de parámetros; y (2) un <strong>modelo estocástico</strong> en NetLogo, <code>hormigasim</code> (NetLogo 7.0.4), con un <strong>corredor de 1.400 × 500 km</strong> (1 patch = 12,5 km, 1 tick = 1/30 año, superindividuos de 370.000 obreras). El NetLogo acopla crecimiento logístico con competencia, dispersión por brotación (budding) y <strong>saltos de larga distancia asistidos por humanos</strong>, combate entre supercolonias e intervenciones de control; es <strong>estocástico</strong> (saltos exponenciales, combate probabilístico) y <strong>reproducible bajo semilla fija</strong>. El Crew de Validación audita ambos.</p>
+<p><strong>Punto de partida.</strong> La tercera entrega obtuvo <strong>3,7/5</strong> con cuatro observaciones del docente: <strong>(O1)</strong> no se entiende la expansión rápida de la especie; <strong>(O2)</strong> caracterización incompleta de la invasora, las nativas y el entorno; <strong>(O3)</strong> ¿por qué una premisa determinista y no estocástica?; <strong>(O4)</strong> replicabilidad incierta. Este trabajo usa un agente de IA validador para atacar las cuatro.</p>
+
+<h2>2. El Agente Validador: un Crew de 3 auditores</h2>
+<p>Construimos un <strong>Crew de Validación</strong> en Kiro mediante archivos de configuración (<code>.kiro/</code>): un <strong>orquestador</strong> y <strong>tres auditores</strong> especializados, cada uno con su dominio y sus cotas.</p>
+<ul>
+<li><strong>Investigador Ecológico</strong> — rasgos de <em>L. humile</em> (poliginia, unicolonialidad, mutualismo con melaza, dependencia de humedad), caracterización de nativas y del entorno, saltos humanos, desplazamiento competitivo.</li>
+<li><strong>Auditor Matemático</strong> — consistencia dimensional (12,5 km/patch, ≤ 1.400 km), no-negatividad, conservación de agentes, <strong>determinismo vs. estocasticidad</strong>, réplicas, y las 14 pruebas de verificación V1–V14.</li>
+<li><strong>Validador de Escenarios</strong> — validación histórica (año 100), análisis de sensibilidad (OAT), 9 escenarios de intervención y <strong>replicabilidad por réplicas de semillas</strong>.</li>
+</ul>
+<p>El orquestador aplica <strong>gates duros</strong> (extensión ∈ [0, 1.400] km, poblaciones ≥ 0, % ∈ [0,100], fracciones ∈ [0,1], bajas/año ≥ 0), delega por etapas y emite un veredicto en <strong>cinco bloques</strong>: (a) diagnóstico, (b) validación por etapas, (c) alertas, (d) veredicto y <strong>(e) mejoras propuestas</strong>. El bloque (e) es lo que convierte al agente en motor de mejora, no en un simple verificador.</p>
+<pre>   Entrada ─▶ ORQUESTADOR (gates duros) ─┬─▶ Ecológico   (biología, entorno)
+                                         ├─▶ Matemático  (unidades, ≥0, V1–V14, réplicas)
+                                         └─▶ Escenarios  (validación, sensibilidad, políticas)
+                        ▼
+      Veredicto (a–d) + (e) MEJORAS PROPUESTAS</pre>
+
+<h2>3. Investigación profunda</h2>
+<p>El auditor ecológico ancla sus juicios en literatura revisada (fuentes en el Anexo <em>Evidencia</em>). Hallazgos que respaldan el modelo y guían su caracterización:</p>
+<ul>
+<li><strong>La expansión rápida es por transporte humano (O1).</strong> La literatura (Suarez, Holway &amp; Case, 2001) muestra que el avance a gran escala de <em>L. humile</em> está dominado por saltos de larga distancia asistidos por humanos, no por el budding natural (~0,15 km/año). El modelo lo implementa con saltos exponenciales de media ~160 km.</li>
+<li><strong>Rasgos de la invasora:</strong> poliginia y unicolonialidad (Tsutsui) → supercolonias sin agresión interna pero letalmente agresivas entre sí; obrera más débil que vence por número; <strong>mutualismo con hemípteros</strong> (Tillberg et al., 2007) que aporta melaza y es palanca de control.</li>
+<li><strong>California como hábitat ideal (O2):</strong> clima mediterráneo costero húmedo como franja óptima, con la invasión <strong>confinada por aridez</strong> tierra adentro y por <strong>frío</strong> al norte.</li>
+<li><strong>Nativas:</strong> desplazamiento competitivo documentado (~90 % donde se establece), pero con tolerancia a aridez que les da refugio fuera de la franja costera.</li>
+</ul>
+
+<h2>4. Auditoría del Crew y mejoras guiadas</h2>
+<p>El crew auditó el modelo real. Veredicto: <strong>APROBADO con reservas</strong> (ninguna anomalía bloqueante). Las reservas coinciden exactamente con las objeciones del docente, y de cada una se derivó una mejora verificable.</p>
+<table>
+<tr><th>Etapa</th><th>Veredicto</th><th>Reserva detectada por el crew</th><th>Objeción</th></tr>
+<tr><td>1. Conceptualización</td><td>APROBADO c/reserva</td><td>Nativas tratadas como bloque homogéneo</td><td>O2</td></tr>
+<tr><td>1. Conceptualización</td><td>APROBADO c/reserva</td><td>Motor de expansión (saltos) no reportado</td><td>O1</td></tr>
+<tr><td>2. Verificación (V1–V14)</td><td>APROBADO</td><td>Modelo <strong>sí es estocástico</strong>; se reportaba con 1 semilla</td><td>O3</td></tr>
+<tr><td>3. Validación histórica</td><td>APROBADO c/reserva</td><td>Un solo valor, sin intervalo de confianza</td><td>O4</td></tr>
+<tr><td>4. Sensibilidad/escenarios</td><td>APROBADO c/reserva</td><td>Tornado con 1 semilla: ruido ≈ sensibilidad</td><td>O4</td></tr>
+</table>
+<p><strong>Mejoras derivadas (crew → código NetLogo), con su verificación:</strong></p>
+<ul>
+<li><strong>M1 · Réplicas + intervalos de confianza (O3, O4).</strong> Reporter <code>reporte-replicas</code> y experimento BehaviorSpace que corren ≥ 10 semillas y reportan <strong>media ± IC95</strong> de extensión, desplazamiento y bajas. Convierte un resultado de una semilla en un resultado estadístico replicable. <em>Verificación:</em> banda de confianza estrecha al año 100.</li>
+<li><strong>M2 · Descomposición del avance (O1).</strong> Contadores <code>km-ganados-brote</code> / <code>km-ganados-salto</code> y reporter <code>fraccion-avance-por-saltos</code>. <em>Verificación:</em> <code>verificar-mejoras</code> muestra que la mayor parte del frente se gana por saltos humanos, no por budding.</li>
+<li><strong>M3 · Caracterización de nativas (O2).</strong> Propuesta de diseño: gremios nativos con tolerancia a aridez distinta y <code>desplazamiento-por-gremio</code>, para mostrar que la invasión golpea sobre todo a las mesófilas costeras. Entregada como trabajo futuro guiado por la auditoría.</li>
+<li><strong>M4 · Estocasticidad declarada (O3).</strong> Cabecera corregida ("modelo estocástico con semilla fija", no determinista) y nota en <code>reporte-validacion</code> que recuerda replicar.</li>
+</ul>
+<p>El modelo pasa las <strong>14 pruebas de verificación</strong> V1–V14 (determinismo bajo semilla, variabilidad entre semillas, conservación de agentes, unicolonialidad, agresión entre supercolonias, inanición, aridez, barrera perfecta, "sin saltos no hay expansión", conversión de unidades, entre otras), lo que sostiene la solidez de la base sobre la que se aplican las mejoras.</p>
+<p><strong>Validación histórica (año 100):</strong> extensión de la supercolonia ≈ 901 km frente a ~900 km observados (error &lt; 2 %), desplazamiento de nativas ≈ 90 %, bajas en la frontera ≈ 30 M/año (parámetro calibrado). Con las réplicas de M1 este resultado pasa de "una corrida" a "media ± IC sobre 10 semillas".</p>
+
+<h2>5. Prueba de estrés / detección de anomalías</h2>
+<p>Para comprobar que el agente <strong>rechaza lo absurdo</strong>, se le sometieron entradas inválidas y las rechazó citando el gate o la prueba que fallaba: (i) un frente de 1.300 km <strong>sin saltos humanos</strong> → imposible, la prueba V12 muestra que el budding no funda colonias nuevas; (ii) <strong>población negativa</strong> → viola la no-negatividad y la conservación V3; (iii) una barrera con eficacia &gt; 1 → fracción fuera de [0,1]. El agente discrimina lo físicamente admisible de lo que no lo es; no aprueba por complacencia. Evidencia completa en <code>docs/EVIDENCIA-CORRIDAS.md</code>.</p>
+
+<h2>6. Conclusiones del grupo</h2>
+<ol>
+<li><strong>El crew mejoró el modelo de forma trazable.</strong> Las cuatro objeciones del docente fueron redescubiertas de manera independiente por el agente y convertidas en mejoras concretas (M1–M4) con criterio de verificación. El antes/después es demostrable en vivo.</li>
+<li><strong>El proyecto tiene dos modelos complementarios.</strong> El determinista (Python/Colab) sostiene el barrido masivo de parámetros; el NetLogo (<code>hormigasim</code>) aporta la dinámica estocástica (saltos exponenciales, combate probabilístico). La objeción O3 se responde incorporando la perspectiva estocástica con el NetLogo y reportándola con réplicas; el determinista se conserva porque permite explorar el espacio de parámetros de forma reproducible. M1 y M4 cierran la parte estocástica.</li>
+<li><strong>La expansión rápida ya estaba modelada; faltaba explicarla.</strong> Los saltos humanos eran el motor desde la tercera entrega; M2 lo hace visible con un número.</li>
+<li><strong>La IA generativa como copiloto, no como reemplazo.</strong> El agente ejecutó la verificación y señaló qué integrar; las decisiones de modelado (cuántos gremios nativos, qué rangos) siguieron siendo juicio del grupo. Ese reparto es, además, lo que la rúbrica valora: agente con ingeniería de prompts + verificación humana de lo que dice la IA.</li>
+</ol>
+
+<hr>
+<h3>Anexos (material complementario del repositorio)</h3>
+<ul>
+<li><strong>Auditoría del crew y mapa de mejoras:</strong> <code>docs/AUDITORIA-Y-MEJORAS.md</code></li>
+<li><strong>Código NetLogo de las mejoras (listo para pegar):</strong> <code>docs/MEJORAS-NETLOGO.md</code></li>
+<li><strong>Evidencia de corridas del crew (aprobadas y rechazadas):</strong> <code>docs/EVIDENCIA-CORRIDAS.md</code></li>
+<li><strong>Barrido masivo de parámetros (Colab):</strong> <code>reportemodelos.markdown</code> + notebook</li>
+<li><strong>Bitácora de prompts:</strong> <code>docs/BITACORA-PROMPTS.md</code> · <strong>Guía de presentación:</strong> <code>docs/GUION-DEMO.md</code></li>
+<li><strong>Repositorio del Agente:</strong> <a href="https://github.com/Da-lp1012/Modelos_y_sim_ant_crew">github.com/Da-lp1012/Modelos_y_sim_ant_crew</a></li>
+</ul>
+
+</body>
+</html>
